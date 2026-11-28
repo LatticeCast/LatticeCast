@@ -40,6 +40,7 @@ import test_convert_column_type
 import test_migration_rls
 import test_migration_schema
 import test_migration_seed
+import test_retype_lock
 
 MIGRATION_DIR = Path(__file__).parent
 CHECKSUMS_FILE = MIGRATION_DIR / "checksums.txt"
@@ -513,6 +514,13 @@ def step_test() -> bool:
         all_errors.extend(errors)
         if not errors:
             print("  ✓ convert passed")
+
+        errors = test_retype_lock.verify(psql_query, test_dsn)
+        for err in errors:
+            print(f"  ✗ retype lock: {err}")
+        all_errors.extend(errors)
+        if not errors:
+            print("  ✓ retype lock passed")
 
         if all_errors:
             print(f"  ✗ {len(all_errors)} error(s)")

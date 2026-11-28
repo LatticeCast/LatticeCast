@@ -341,7 +341,8 @@
 							type="number"
 							step={col.type === 'int' ? 1 : 'any'}
 							class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-1 {T.inputBorder} {T.inputBg} {T.body} {T.inputFocusBorder} focus:ring-blue-500"
-							bind:value={editVal}
+							value={editVal}
+							oninput={(e) => (editVal = (e.currentTarget as HTMLInputElement).value)}
 							onblur={() => commitEdit(col)}
 							onkeydown={(e) => {
 								if (e.key === 'Enter') commitEdit(col);

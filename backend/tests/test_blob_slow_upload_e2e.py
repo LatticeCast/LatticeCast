@@ -58,7 +58,9 @@ def test_slow_blob_upload_allows_other_put_and_workspace_delete():
                     assert table_response.status_code == 201, table_response.text
                     table = table_response.json()
                     table_id = table["table_id"]
-                    column_id = next(c["column_id"] for c in table["columns"] if c["name"] == "Doc")
+                    column = await client.post(f"/api/v1/tables/{table_id}/columns", json={"name": "Doc", "type": "blob"})
+                    assert column.status_code == 201, column.text
+                    column_id = next(c["column_id"] for c in column.json()["columns"] if c["name"] == "Doc")
                     row_ids = []
                     for _ in range(2):
                         response = await client.post(f"/api/v1/tables/{table_id}/rows", json={"row_data": {}})

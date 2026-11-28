@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.94.2 — 2026-11-29
+
+**Behavior change**
+
+- `r.column == "a"`, `!=` and `in @[...]` against a `strings` column are now errors. They matched
+  nothing without saying so, so a dashboard that showed 0 now shows an error. Write
+  `"a" in r.column`.
+
+**Changes**
+
+- Pins LatticeQL 0.6.6: `==`, `!=` and `in` work on `int` and `double` columns, `sort` and
+  `group_by` order them as numbers, negative literals are accepted, and `"a" in r.column` is
+  implemented.
+- `uv.lock` is updated, among others to FastAPI 0.165.0 and SQLAlchemy 2.1.9.
+- Backend tests that fail or cannot load are fixed; three obsolete test scripts are removed.
+- LQL queries holding a colon no longer fail with a 500 (for example `r.name == "10:30"`): the
+  compiled SQL goes to the database driver without being parsed for bind parameters.
+- Editing a number in the row panel saves again. 0.94.1 failed on every such edit: the panel's
+  number input handed the parser a number where it expects the typed text.
+- Tests for what 0.94.1 added without any: the retype lock (V85), the CSV number check, and the
+  refusal of numbers too large to edit.
+
 ## 0.94.1 — 2026-11-28
 
 **Breaking change**

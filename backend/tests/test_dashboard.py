@@ -19,7 +19,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
-from sqlalchemy import TextClause
 
 from repository.dashboard import DashboardRepository
 
@@ -34,57 +33,34 @@ def _run(coro):
 
 
 class TestExecute:
-    """DashboardRepository.execute() binds compiler-provided query parameters."""
+    """DashboardRepository.execute() hands the compiled SQL to the driver unparsed."""
 
-    def _make_session(self, rows: list[dict]) -> AsyncMock:
+    def _make_session(self, rows: list[dict]) -> tuple[AsyncMock, AsyncMock]:
         result_mock = MagicMock()
         result_mock.mappings.return_value.all.return_value = rows
+        connection = AsyncMock()
+        connection.exec_driver_sql = AsyncMock(return_value=result_mock)
         session = AsyncMock()
-        session.execute = AsyncMock(return_value=result_mock)
-        return session
-
-    def test_execute_returns_empty_list(self):
-        async def _run_test():
-            session = self._make_session([])
-            rows = await DashboardRepository.execute(session, "SELECT 1", {})
-            assert rows == []
-            session.execute.assert_called_once()
-
-        _run(_run_test())
+        session.connection = AsyncMock(return_value=connection)
+        return session, connection
 
     def test_execute_converts_mappings_to_dicts(self):
         async def _run_test():
-            fake_rows = [{"measure": 5}, {"measure": 3}]
-            session = self._make_session(fake_rows)
+            session, _ = self._make_session([{"measure": 5}, {"measure": 3}])
             rows = await DashboardRepository.execute(session, "SELECT 1", {})
             assert rows == [{"measure": 5}, {"measure": 3}]
 
         _run(_run_test())
 
-    def test_execute_passes_sql_as_text(self):
-        """session.execute receives a SQLAlchemy text() clause."""
+    def test_only_the_workspace_is_bound_and_literals_keep_their_colons(self):
         async def _run_test():
-            session = self._make_session([])
-            await DashboardRepository.execute(session, "SELECT 42 AS n", {})
-            call_args = session.execute.call_args
-            stmt = call_args[0][0]
-            assert isinstance(stmt, TextClause)
-
-        _run(_run_test())
-
-    def test_execute_passes_compiler_params(self):
-        """The workspace/table-name bindings reach SQLAlchemy unchanged."""
-
-        async def _run_test():
-            session = self._make_session([{"count": 7}])
-            params = {
-                "workspace_id": "00000000-0000-0000-0000-000000000001",
-                "table_name": "Tasks",
-            }
-            rows = await DashboardRepository.execute(session, "SELECT 7 AS count", params)
-            assert rows == [{"count": 7}]
-            session.execute.assert_called_once()
-            assert session.execute.call_args.args[1] == params
+            session, connection = self._make_session([])
+            sql = """SELECT 1 WHERE w = CAST(:workspace_id AS uuid) AND d @> '{"q":2}' AND n = ':x'"""
+            await DashboardRepository.execute(session, sql, {"workspace_id": "ws"})
+            connection.exec_driver_sql.assert_awaited_once_with(
+                """SELECT 1 WHERE w = CAST($1 AS uuid) AND d @> '{"q":2}' AND n = ':x'""",
+                ("ws",),
+            )
 
         _run(_run_test())
 
@@ -106,7 +82,7 @@ async def _lattice_auth_headers(client) -> dict:
     """Password login as the dev seed user, return Bearer headers with a signed JWT."""
     resp = await client.post(
         "/api/v1/login/password",
-        json={"user_name": "lattice", "password": ""},
+        json={"user_name": os.environ.get("E2E_USER", "lattice"), "password": os.environ.get("E2E_PASS", "")},
     )
     assert resp.status_code == 200, resp.text
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}

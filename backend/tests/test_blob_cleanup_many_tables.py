@@ -1,4 +1,8 @@
-"""Cleanup stays table-targeted after a workspace grows beyond 64 tables."""
+"""Cleanup stays table-targeted after a workspace grows beyond 64 tables.
+
+Run with the backend service stopped: its cleanup worker drains the same queue,
+and what it takes never reaches this test's in-memory storage.
+"""
 
 import asyncio
 from time import time_ns
@@ -55,6 +59,12 @@ def test_cleanup_across_more_than_64_tables():
         had_identity_hook = event.contains(Session, "after_begin", apply_rls_identity)
         await init_db()
         async for session in get_login_session():
+            leader = await session.execute(
+                text("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = :key AND granted"),
+                {"key": blob_objects.CLEANUP_LEADER_LOCK_KEY & 0xFFFFFFFF},
+            )
+            assert leader.first() is None, "a running backend is draining the cleanup queue: stop it first"
+        async for session in get_login_session():
             user_id = (
                 await session.execute(text("SELECT user_id FROM gdpr.user_info WHERE user_name = 'lattice'"))
             ).scalar_one()
@@ -83,7 +93,11 @@ def test_cleanup_across_more_than_64_tables():
                         assert table.status_code == 201, table.text
                         table_data = table.json()
                         table_id = table_data["table_id"]
-                        column_id = next(c["column_id"] for c in table_data["columns"] if c["name"] == "Doc")
+                        column = await client.post(
+                            f"/api/v1/tables/{table_id}/columns", json={"name": "Doc", "type": "blob"}
+                        )
+                        assert column.status_code == 201, column.text
+                        column_id = next(c["column_id"] for c in column.json()["columns"] if c["name"] == "Doc")
                         row = await client.post(f"/api/v1/tables/{table_id}/rows", json={"row_data": {}})
                         assert row.status_code == 201, row.text
                         path = f"/api/v1/tables/{table_id}/rows/{row.json()['row_id']}/blob/{column_id}"

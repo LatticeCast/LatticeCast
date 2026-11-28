@@ -173,6 +173,8 @@ def test_install_rls_identity_hook_is_idempotent(monkeypatch):
         registered.append((identifier, fn))
         return real_listen(target, identifier, fn, *args, **kwargs)
 
+    if event.contains(Session, "after_begin", core_db.apply_rls_identity):
+        event.remove(Session, "after_begin", core_db.apply_rls_identity)
     monkeypatch.setattr(core_db.event, "listen", counting_listen)
     try:
         install_rls_identity_hook()

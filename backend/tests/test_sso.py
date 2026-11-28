@@ -1,6 +1,7 @@
 import hashlib
 
-from router.api.sso import _hash, _pkce_challenge, _redirect_with_code, _valid_redirect_uri
+from router.api.admin.sso import _valid_redirect_uri
+from router.api.sso import _hash, _pkce_challenge, _redirect_with_code
 
 
 def test_pkce_s256_matches_rfc7636_example():

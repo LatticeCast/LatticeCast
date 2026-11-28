@@ -1,4 +1,3 @@
-tests/tokens.json
 openapi.json
 .python-version
 supervisord.pid
