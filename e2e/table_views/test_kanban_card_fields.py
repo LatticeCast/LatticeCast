@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import is_view_update, client_api, BASE, api
 
 
 def snap(page, name: str, snapshot: bool) -> None:
@@ -127,10 +127,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
 
     # Toggle it: if unchecked → check; if checked → uncheck then re-check
     with page.expect_response(
-        lambda resp: (
-            f"/api/v1/tables/{table_id}/views/{kanban_view_id}" in resp.url
-            and resp.request.method == "PUT"
-        ),
+        lambda resp: is_view_update(resp, kanban_view_id),
         timeout=10000,
     ):
         target_cb.click()
@@ -140,7 +137,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
     snap(page, "kb_cf_03_after_toggle1", snapshot)
 
     # API verify: card_fields should reflect the toggle
-    r = api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
     assert r.status_code == 200, f"GET view: {r.status_code} {r.text[:200]}"
     card_fields_api = r.json().get("config", {}).get("card_fields", [])
 
@@ -170,10 +167,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
         second_was_checked = second_cb.is_checked()
 
         with page.expect_response(
-            lambda resp: (
-                f"/api/v1/tables/{table_id}/views/{kanban_view_id}" in resp.url
-                and resp.request.method == "PUT"
-            ),
+            lambda resp: is_view_update(resp, kanban_view_id),
             timeout=10000,
         ):
             second_cb.click()
@@ -182,7 +176,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
         page.wait_for_timeout(300)
 
         # API verify
-        r = api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
+        r = client_api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
         assert r.status_code == 200, f"GET view: {r.status_code} {r.text[:200]}"
         card_fields_api = r.json().get("config", {}).get("card_fields", [])
 
@@ -204,7 +198,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
     page.wait_for_timeout(300)
 
     # Get the current card_fields from API for verification
-    r = api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
     final_card_fields = r.json().get("config", {}).get("card_fields", [])
     print(f"[ok] final card_fields={final_card_fields}")
 
@@ -252,7 +246,7 @@ def test_kanban_card_fields(authed_page, pm_table, admin_token, snapshot):
     print(f"[ok] step 6 — checkbox state persists after navigation")
 
     # API verify persistence
-    r = api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views/{kanban_view_id}", token)
     assert r.status_code == 200, f"GET view after nav: {r.status_code} {r.text[:200]}"
     persisted_fields = r.json().get("config", {}).get("card_fields", [])
     assert persisted_fields == final_card_fields, (

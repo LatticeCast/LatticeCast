@@ -23,7 +23,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import is_view_update, client_api, BASE, api
 
 ADMIN_USER = "lattice"
 RENAMED_TABLE_VIEW = "Renamed Table"
@@ -40,7 +40,7 @@ def snap(page, name: str, enabled: bool) -> None:
 
 
 def get_views(token: str, table_id: str) -> list[dict]:
-    r = api("GET", f"/api/v1/tables/{table_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}", token)
     assert r.status_code == 200, f"GET /tables/{table_id}: {r.status_code} {r.text[:200]}"
     return r.json().get("views", [])
 
@@ -65,7 +65,7 @@ def rename_view_via_ui(page, old_name: str, new_name: str) -> None:
     rename_input.wait_for(state="visible", timeout=3000)
     rename_input.fill(new_name)
     with page.expect_response(
-        lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url and r.request.method == "PUT"
+        lambda r: is_view_update(r)
     ) as resp_info:
         rename_input.press("Enter")
     assert resp_info.value.ok, f"rename view API returned {resp_info.value.status}"
@@ -97,7 +97,7 @@ def test_views_rename(authed_page, workspace, admin_token, snapshot):
     print(f"[ok] CREATE table {table_id!r}")
 
     # ── Create a table-type view explicitly ────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Table View", "type": "table"})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
     schema = r.json()
@@ -110,7 +110,7 @@ def test_views_rename(authed_page, workspace, admin_token, snapshot):
     print(f"[ok] CREATE table view id={table_view_id} name={table_view_name!r}")
 
     # ── Create a kanban view ───────────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Kanban View", "type": "kanban"})
     assert r.status_code in (200, 201), f"create kanban view: {r.status_code} {r.text[:200]}"
     schema = r.json()

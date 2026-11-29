@@ -35,7 +35,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, column_body, epoch_ms
+from e2e_base import is_view_update, client_api, BASE, api, column_body, epoch_ms
 
 
 _SUFFIX = int(time.time()) % 100000
@@ -120,7 +120,7 @@ def test_timeline_color_by_persists(authed_page, workspace, admin_token, snapsho
     print(f"[ok] row row_id={row_id} (Start=2026-05-01, End=2026-05-15, Status='done')")
 
     # ── 5. Create timeline view (no color_by initially) ──────────────────
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": "Roadmap", "type": "timeline",
                   "config": {
                       "start_col": start_col_id,
@@ -190,10 +190,7 @@ def test_timeline_color_by_persists(authed_page, workspace, admin_token, snapsho
 
     # ── step 2: select Status in color_by; wait for PUT ──────────────
     with page.expect_response(
-        lambda resp: (
-            f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}" in resp.url
-            and resp.request.method == "PUT"
-        ),
+        lambda resp: is_view_update(resp, tl_view_id),
         timeout=10000,
     ):
         page.locator('[data-testid="timeline-color-by-select"]').select_option(status_col_id)
@@ -217,7 +214,7 @@ def test_timeline_color_by_persists(authed_page, workspace, admin_token, snapsho
         page.screenshot(path="/output/tl_clr_02_color_by_set.png", full_page=True)
 
     # API pillar: config.color_by persisted in DB
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
     assert r.status_code == 200, f"GET view {tl_view_id}: {r.status_code} {r.text[:200]}"
     got_color_by = r.json().get("config", {}).get("color_by")
     assert got_color_by == status_col_id, (
@@ -278,7 +275,7 @@ def test_timeline_color_by_persists(authed_page, workspace, admin_token, snapsho
         page.screenshot(path="/output/tl_clr_03_after_nav.png", full_page=True)
 
     # API pillar: color_by still in DB after navigation round-trip
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
     assert r.status_code == 200, f"GET view after nav: {r.status_code} {r.text[:200]}"
     got_color_by2 = r.json().get("config", {}).get("color_by")
     assert got_color_by2 == status_col_id, (

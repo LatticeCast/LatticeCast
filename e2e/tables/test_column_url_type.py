@@ -33,7 +33,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, login, seed_login_info, column_body
+from e2e_base import client_api, BASE, api, login, seed_login_info, column_body
 
 ADMIN_USER = "lattice"
 COL_NAME = "Website"
@@ -85,7 +85,7 @@ def test_column_url_type(authed_page, admin_token, workspace, snapshot):
     print(f"[ok] url column {COL_NAME!r} → {col_id[:8]}…")
 
     # ── 4. Create table view ───────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
     print("[ok] table view created")

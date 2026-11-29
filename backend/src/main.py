@@ -82,7 +82,7 @@ app = FastAPI(
     redoc_url="/api/v1/redoc",
     openapi_url="/api/v1/openapi.json",
     description="""
-Generic workspace/table API. PM, CRM, and workflow features are table schemas and views on the same primitives.
+Generic workspace/table API. Views and templates belong to the client.
 
 ## Use the API
 1. Authenticate and send `Authorization: Bearer <token>`.
@@ -115,7 +115,7 @@ Use the **rows** tag for the exact upload, download, and delete contracts. Every
     openapi_tags=[
         {"name": "auth", "description": "LC-local JWT authentication and password login"},
         {"name": "workspaces", "description": "Workspace lifecycle and RLS-backed member access."},
-        {"name": "tables", "description": "Generic table, column, schema, template, and view operations."},
+        {"name": "tables", "description": "Generic table, column and schema operations."},
         {
             "name": "rows",
             "description": "Row CRUD plus one-file blob cells. Read the blob endpoint descriptions before integrating uploads.",

@@ -2,7 +2,7 @@
 
 Verifies that dragging a column header to a new position in the Table view:
   1. Updates the UI immediately (columns appear in new order).
-  2. Persists to the backend via PATCH /tables/{id} col_order.
+  2. Persists to the backend via PATCH /tables/{id}/config col_order.
   3. Survives navigation away and back.
 
 Drag: Title column (first) → Col C position (last).
@@ -20,7 +20,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, login
+from e2e_base import client_api, BASE, api, login
 
 
 _TS = int(time.time())
@@ -69,7 +69,7 @@ def test_col_drag_reorder(authed_page, admin_token, snapshot):
 
     try:
         # ── 2. Create blank table ──────────────────────────────────────────────
-        r = api("POST", "/api/v1/tables/template/basic", token,
+        r = client_api("POST", "/api/v1/tables/template/basic", token,
                 json={"table_name": TABLE_ID, "workspace_id": ws_id})
         assert r.status_code == 201, f"create table: {r.status_code} {r.text[:200]}"
         TABLE_ID = str(r.json()["table_id"])
@@ -163,7 +163,7 @@ def test_col_drag_reorder(authed_page, admin_token, snapshot):
         def is_col_order_patch(r):
             if r.request.method != "PATCH" or not r.ok:
                 return False
-            if not r.url.rstrip("/").endswith(f"/api/v1/tables/{TABLE_ID}"):
+            if not r.url.rstrip("/").endswith(f"/api/v1/tables/{TABLE_ID}/config"):
                 return False
             try:
                 body = r.request.post_data_json or {}

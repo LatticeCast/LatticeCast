@@ -36,7 +36,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, column_body
+from e2e_base import client_api, BASE, api, column_body
 
 
 def snap(page, name: str, snapshot: bool) -> None:
@@ -74,13 +74,13 @@ def test_column_delete_propagates(authed_page, workspace, admin_token, snapshot)
     print(f"[ok] login 'lattice'")
 
     # ── setup: PM table + Table view + custom select column ───────────────
-    r = api("POST", "/api/v1/tables/template/pm", token,
+    r = client_api("POST", "/api/v1/tables/template/pm", token,
             json={"table_name": table_id, "workspace_name": ws_name})
     assert r.status_code == 201, f"create PM table: {r.status_code} {r.text[:200]}"
     table_id = str(r.json()["table_id"])
     print(f"[ok] PM table {table_id!r}")
 
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code == 201, f"add Table view: {r.status_code} {r.text[:200]}"
     print("[ok] added 'Table' view")

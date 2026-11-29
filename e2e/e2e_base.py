@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -204,18 +205,229 @@ def create_blank_table(token: str, table_name: str, workspace: str) -> str:
     return str(r.json()["table_id"])
 
 
-def create_template_table(
-    token: str, kind: str, table_name: str, workspace_name: str
-) -> dict:
-    """Create a template table and return the created table body (numeric table_id)."""
-    r = api(
-        "POST",
-        f"/api/v1/tables/template/{kind}",
-        token,
-        json={"table_name": table_name, "workspace_name": workspace_name},
-    )
-    assert r.status_code == 201, f"create {kind} table {table_name!r}: {r.status_code} {r.text[:200]}"
-    return r.json()
+# --- Views -------------------------------------------------------------------
+# The server has no views. The web client keeps them in each workspace's `_config`
+# table (see frontend/src/lib/backend/view_store.ts); these helpers read and write
+# that table the same way, so a test sees what is really stored.
+
+_CONFIG = "_config"
+_CONFIG_COLUMNS = [{"name": "type", "type": "text"}, {"name": "data", "type": "text"}]
+
+
+def _ok(response: requests.Response, status: int = 200) -> Any:
+    assert response.status_code == status, f"{response.request.method} {response.url}: {response.status_code} {response.text[:200]}"
+    return response.json() if response.content else None
+
+
+class _ViewStore:
+    def __init__(self, token: str, table_id: str | int) -> None:
+        self.token, self.table_id = token, int(table_id)
+        workspace = _ok(api("GET", f"/api/v1/tables/{table_id}", token))["workspace_id"]
+        found = [t for t in _ok(api("GET", "/api/v1/tables", token))
+                 if t["workspace_id"] == workspace and t["table_name"] == _CONFIG]
+        config = found[0] if found else _ok(api("POST", "/api/v1/tables", token, json={
+            "table_name": _CONFIG, "workspace_id": workspace, "columns": _CONFIG_COLUMNS}), 201)
+        self.config_id = config["table_id"]
+        self.col = {c["name"]: c["column_id"] for c in config["columns"]}
+
+    def _entries(self) -> list[tuple[int, str, dict]]:
+        """(row_id, type, data) of this table's entries; the server cannot filter inside `data`."""
+        rows = _ok(api("GET", "/api/v1/rows", self.token, params={
+            "table_ids": json.dumps([self.config_id]), "desc": "false"}))["items"]
+        entries = [(r["row_id"], r["row_data"][self.col["type"]], json.loads(r["row_data"][self.col["data"]]))
+                   for r in rows]
+        return [(row_id, kind, data) for row_id, kind, data in entries if data["table_id"] == self.table_id]
+
+    def orders(self) -> tuple[int | None, dict]:
+        empty = {"order": [], "default_view": 0, "view_config": {}}
+        for row_id, kind, data in self._entries():
+            if kind == "view_orders":
+                return row_id, {**empty, **data}
+        return None, empty
+
+    def state(self) -> dict:
+        views = {row_id: {"view_id": row_id, "name": d["name"], "type": d["type"], "config": d["config"]}
+                 for row_id, kind, d in self._entries() if kind == "view"}
+        orders = self.orders()[1]
+        ordered = [views[i] for i in orders["order"] if i in views]
+        ordered += [v for i, v in sorted(views.items()) if i not in orders["order"]]
+        return {"views": ordered, "view_order": [v["view_id"] for v in ordered],
+                "default_view": orders["default_view"], "view_config": orders["view_config"]}
+
+    def _write(self, row_id: int | None, kind: str, data: dict) -> int:
+        text = json.dumps({**data, "table_id": self.table_id})
+        if row_id is None:
+            row = {self.col["type"]: kind, self.col["data"]: text}
+            return _ok(api("POST", f"/api/v1/tables/{self.config_id}/rows", self.token, json={"row_data": row}), 201)["row_id"]
+        _ok(api("PATCH", f"/api/v1/tables/{self.config_id}/rows/{row_id}", self.token,
+                json={"row_data": {self.col["data"]: text}}))
+        return row_id
+
+    def add(self, name: str, type_: str, config: dict | None = None) -> int:
+        return self._write(None, "view", {"name": name, "type": type_, "config": config or {}})
+
+    def change(self, view_id: int, **updates: Any) -> None:
+        data = next(d for row_id, kind, d in self._entries() if row_id == view_id and kind == "view")
+        self._write(view_id, "view", {**data, **updates})
+
+    def set_orders(self, **patch: Any) -> None:
+        row_id, orders = self.orders()
+        if "view_order" in patch:
+            patch["order"] = patch.pop("view_order")
+        self._write(row_id, "view_orders", {**orders, **patch})
+
+
+def create_view(token: str, table_id: str | int, name: str, type_: str, config: dict | None = None) -> int:
+    """Add a view the way the web client does and return its view_id."""
+    return _ViewStore(token, table_id).add(name, type_, config)
+
+
+def view_state(token: str, table_id: str | int) -> dict:
+    """{views, view_order, default_view, view_config} as stored."""
+    return _ViewStore(token, table_id).state()
+
+
+def get_view(token: str, table_id: str | int, view_id: int) -> dict:
+    return next(v for v in view_state(token, table_id)["views"] if v["view_id"] == view_id)
+
+
+def update_view(token: str, table_id: str | int, view_id: int, **updates: Any) -> None:
+    _ViewStore(token, table_id).change(view_id, **updates)
+
+
+def set_view_settings(token: str, table_id: str | int, **patch: Any) -> None:
+    """Set view_order, default_view or view_config."""
+    _ViewStore(token, table_id).set_orders(**patch)
+
+
+def create_from_gallery(page: Any, token: str, workspace_name: str, kind: str, table_name: str) -> dict:
+    """Seed a table through the web client's template gallery and return it as stored."""
+    page.goto(f"{BASE}/{workspace_name}", wait_until="domcontentloaded")
+    page.get_by_test_id("create-table-from-template-btn").click()
+    page.get_by_test_id(f"{kind}-template-name-input").fill(table_name)
+    page.get_by_test_id(f"{kind}-template-submit").click()
+    page.wait_for_url(re.compile(rf"/{re.escape(workspace_name)}/[^/?]+"), timeout=20000)
+    found = [t for t in _ok(api("GET", "/api/v1/tables", token)) if t["table_name"] == table_name.lower()]
+    assert len(found) == 1, f"table {table_name!r} after using the {kind} template: {found}"
+    return {**found[0], **view_state(token, found[0]["table_id"])}
+
+
+class _ClientResponse:
+    def __init__(self, status_code: int, body: Any) -> None:
+        self.status_code, self._body, self.ok = status_code, body, status_code < 400
+        self.text = json.dumps(body)
+
+    def json(self) -> Any:
+        return self._body
+
+
+def client_api(method: str, path: str, token: str, **kw) -> _ClientResponse | requests.Response:
+    """What the web client does for a view, view setting or template, in request shape.
+
+    The server has none of these routes: `path` only names the operation. Views are
+    read from and written to `_config`; a template is a seeded table.
+    """
+    body = kw.get("json") or {}
+    if seed := re.fullmatch(r"/api/v1/tables/template/(\w+)", path):
+        workspace = body.get("workspace_id") or body.get("workspace_name")
+        return _ClientResponse(201, create_seeded_table(token, seed[1], body["table_name"], workspace))
+    if match := re.fullmatch(r"/api/v1/tables/(\d+)/views(?:/(\d+))?", path):
+        store = _ViewStore(token, match[1])
+        view_id = int(match[2]) if match[2] else None
+        if method == "POST":
+            store.add(body["name"], body["type"], body.get("config"))
+            return _ClientResponse(201, store.state())
+        if view_id is None:
+            return _ClientResponse(200, store.state()["views"])
+        found = next((v for v in store.state()["views"] if v["view_id"] == view_id), None)
+        if found is None:
+            return _ClientResponse(404, {"detail": "View not found"})
+        if method == "GET":
+            return _ClientResponse(200, found)
+        store.change(view_id, **body)
+        return _ClientResponse(200, store.state())
+    if match := re.fullmatch(r"/api/v1/tables/(\d+)", path):
+        if method == "PATCH" and "col_order" not in body:
+            store = _ViewStore(token, match[1])
+            store.set_orders(**body)
+            return _ClientResponse(200, store.state())
+        if method == "GET":
+            table = _ok(api("GET", path, token))
+            return _ClientResponse(200, {**table, **_ViewStore(token, match[1]).state()})
+    return api(method, path, token, **kw)
+
+
+def _stored(response: Any) -> dict:
+    """The JSON a request wrote into a `_config` cell, or {} for any other request."""
+    request = response.request
+    if request.method not in ("POST", "PATCH") or "/rows" not in response.url:
+        return {}
+    for value in (request.post_data_json or {}).get("row_data", {}).values():
+        if isinstance(value, str) and value.startswith("{"):
+            body = json.loads(value)
+            if "default_view" in body or ("name" in body and "type" in body):
+                return body
+    return {}
+
+
+def is_view_update(response: Any, view_id: int | None = None) -> bool:
+    return (response.request.method == "PATCH" and "name" in _stored(response)
+            and (view_id is None or response.url.endswith(f"/rows/{view_id}")))
+
+
+def is_view_create(response: Any) -> bool:
+    return response.request.method == "POST" and "name" in _stored(response)
+
+
+def is_view_delete(response: Any, view_id: int | None = None) -> bool:
+    if response.request.method != "DELETE" or "/rows/" not in response.url:
+        return False
+    return view_id is None or response.url.endswith(f"/rows/{view_id}")
+
+
+def is_view_settings_write(response: Any) -> bool:
+    return "default_view" in _stored(response)
+
+
+# --- Seeded tables ------------------------------------------------------------
+# Templates live in the web client. Tests that only need a table shaped like one
+# seed these columns themselves; the templates are tested through the UI.
+
+_DOC = {"name": "Doc", "type": "blob", "options": {"kind": "text"}}
+_SEEDS: dict[str, list[dict]] = {
+    "basic": [{"name": "Title", "type": "text"}, _DOC, {"name": "Description", "type": "text"}],
+    "pm": [
+        {"name": "Title", "type": "text"}, _DOC,
+        *[{"name": name, "type": "text", "options": {"display": "select", "choices": [{"value": v} for v in values]}}
+          for name, values in (
+              ("Type", ("epic", "story", "task", "bug")),
+              ("Status", ("todo", "in_progress", "testing", "debugging", "review", "done", "merged")),
+              ("Priority", ("critical", "high", "medium", "low")))],
+        {"name": "Assignee", "type": "text"},
+        {"name": "Start Date", "type": "int", "options": {"display": "date"}},
+        {"name": "Due Date", "type": "int", "options": {"display": "date"}},
+        {"name": "Estimate", "type": "int"}, {"name": "Tags", "type": "strings"},
+        {"name": "Description", "type": "text"}, {"name": "Parent", "type": "text"},
+    ],
+}
+
+
+def create_seeded_table(token: str, kind: str, table_name: str, workspace: str) -> dict:
+    """Create a table with the columns of `kind`; for pm also its two views."""
+    table = _ok(api("POST", "/api/v1/tables", token, json={
+        "table_name": table_name, "workspace_id": workspace, "columns": _SEEDS[kind]}), 201)
+    table["views"] = []
+    if kind == "pm":
+        col = {c["name"]: c["column_id"] for c in table["columns"]}
+        store = _ViewStore(token, table["table_id"])
+        board = store.add("Sprint Board", "kanban", {
+            "group_by": col["Status"], "card_fields": [col["Title"], col["Priority"], col["Assignee"]]})
+        roadmap = store.add("Roadmap", "timeline", {
+            "start_col": col["Start Date"], "end_col": col["Due Date"],
+            "color_by": col["Status"], "group_by": col["Type"]})
+        store.set_orders(view_order=[board, roadmap], default_view=board)
+        table["views"] = store.state()["views"]
+    return table
 
 
 def make_login_info(token: str, user_name: str, role: str = "admin") -> str:

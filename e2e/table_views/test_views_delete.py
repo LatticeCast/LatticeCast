@@ -26,7 +26,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, login, seed_login_info
+from e2e_base import is_view_delete, client_api, BASE, api, login, seed_login_info
 
 
 TABLE_VIEW_NAME = "Table View"
@@ -36,7 +36,7 @@ SCHEMA_VIEW_ID = 0  # implicit table view (view_id=0, name="Schema")
 
 
 def get_schema(token: str, table_id: str) -> dict:
-    r = api("GET", f"/api/v1/tables/{table_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}", token)
     if r.status_code != 200:
         pytest.fail(f"GET /tables/{table_id}: {r.status_code} {r.text[:200]}")
     return r.json()
@@ -86,8 +86,7 @@ def delete_view_via_ui(page, view_name: str) -> None:
     tab.hover()
     delete_btn = page.locator(f'[data-testid="view-tab-delete-{view_name}"]')
     with page.expect_response(
-        lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                  and r.request.method == "DELETE"
+        lambda r: is_view_delete(r)
     ) as resp_info:
         delete_btn.click()
     assert resp_info.value.ok, f"DELETE view {view_name!r} returned {resp_info.value.status}"
@@ -127,7 +126,7 @@ def test_views_delete(browser, admin_token, snapshot) -> None:
     print(f"[setup] table {TABLE_ID!r}")
 
     # ── Setup: 3 views ────────────────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": TABLE_VIEW_NAME, "type": "table"})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
     schema = r.json()
@@ -136,7 +135,7 @@ def test_views_delete(browser, admin_token, snapshot) -> None:
     table_view_id = table_view["view_id"]
     print(f"[setup] {TABLE_VIEW_NAME!r} id={table_view_id}")
 
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": KANBAN_VIEW_NAME, "type": "kanban"})
     assert r.status_code in (200, 201), f"create kanban view: {r.status_code} {r.text[:200]}"
     schema = r.json()
@@ -145,7 +144,7 @@ def test_views_delete(browser, admin_token, snapshot) -> None:
     kanban_view_id = kanban_view["view_id"]
     print(f"[setup] {KANBAN_VIEW_NAME!r} id={kanban_view_id}")
 
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": TIMELINE_VIEW_NAME, "type": "timeline"})
     assert r.status_code in (200, 201), f"create timeline view: {r.status_code} {r.text[:200]}"
     schema = r.json()
@@ -155,7 +154,7 @@ def test_views_delete(browser, admin_token, snapshot) -> None:
     print(f"[setup] {TIMELINE_VIEW_NAME!r} id={timeline_view_id}")
 
     # ── Setup: set Kanban View as default_view ─────────────────────────────────
-    r = api("PATCH", f"/api/v1/tables/{TABLE_ID}", token,
+    r = client_api("PATCH", f"/api/v1/tables/{TABLE_ID}", token,
             json={"default_view": kanban_view_id})
     assert r.status_code == 200, f"set default_view: {r.status_code} {r.text[:200]}"
     print(f"[setup] default_view={kanban_view_id} ({KANBAN_VIEW_NAME!r})")

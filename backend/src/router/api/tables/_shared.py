@@ -7,11 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.table import Table
 from models.user import User
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository
-
-# V38: template column lists moved into _build_template_columns() inside
-# the create_table_from_template PG function. Python-side definitions
-# removed to keep one source of truth.
+from repository.table_schema import TableSchemaRepository
 
 
 async def _get_table_for_member(
@@ -40,11 +36,9 @@ async def _get_table_for_member(
 
 
 async def _build_table_response(table: Table, session: AsyncSession) -> dict[str, Any]:
-    """Returns table identity + full schema snapshot. Includes
-    {columns, view_order, default_view, views} — same shape every
-    mutation endpoint returns. FE never needs separate read calls."""
-    view_repo = TableViewRepository(session)
-    schema = await view_repo.get_tables_schema(table.workspace_id, table.table_id)
+    """Table identity plus its columns, the shape every column mutation returns."""
+    schema_repo = TableSchemaRepository(session)
+    schema = await schema_repo.get_tables_schema(table.workspace_id, table.table_id)
     return table_response_data(
         table.workspace_id,
         table.table_id,
@@ -69,10 +63,6 @@ def table_response_data(
         "table_id": table_id,
         "table_name": table_name,
         "columns": schema.get("columns", []),
-        "view_order": schema.get("view_order", []),
-        "default_view": schema.get("default_view", 0) or 0,
-        "views": schema.get("views", []),
-        "view_config": schema.get("view_config", {}) or {},
         "created_at": created_at,
         "updated_at": updated_at,
     }

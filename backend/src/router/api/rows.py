@@ -20,7 +20,7 @@ from middleware.auth import get_current_user, get_rls_session
 from models.row import RowCreate, RowPut, RowQueryResponse, RowResponse, RowUpdate
 from models.user import User
 from repository.row import RowRepository
-from repository.table_view import TableViewRepository
+from repository.table_schema import TableSchemaRepository
 from services.blob_objects import queue_orphan_upload
 from util import logger
 from util.pg_errors import http_error_for, sqlstate_of
@@ -46,7 +46,7 @@ def _blob_storage_key(workspace_id: str, table_id: int, row_id: int, column_id: 
 
 async def _get_blob_column(table, column_id: str, session: AsyncSession) -> dict:
     """Return a blob column or reject a missing/non-blob cell address."""
-    columns = (await TableViewRepository(session).get_tables_schema(table.workspace_id, table.table_id))["columns"]
+    columns = (await TableSchemaRepository(session).get_tables_schema(table.workspace_id, table.table_id))["columns"]
     column = next((column for column in columns if column["column_id"] == column_id), None)
     if not column:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Column not found")

@@ -32,13 +32,12 @@ Self-hosted Airtable-like table engine and unified backend. Flexible JSONB table
 workspaces        → workspace_id UUID; workspace_name
 workspace_members → one row per granted action: read | write | owner (owner = all three)
 tables            → table_id BIGINT (global, DB-assigned); table_name unique per workspace;
-                    config JSONB = ordered columns, view_order, default_view
-table_views       → (table_id, view_id); config JSONB = {name, type, ...}
+                    config JSONB = ordered columns
 rows              → (table_id, row_id); row_data JSONB keyed by column UUID
 RustFS            → one-file blob cells at {workspace_id}/{table_id}/rows/{row_id}/blobs/{column_id}/{object}
 ```
 
-Children (`rows`, `table_views`) carry no `workspace_id`; the workspace is the parent table's, and RLS resolves permitted `table_id`s from workspace grants. Every RDS timestamp is a UTC `TIMESTAMPTZ`; dates inside `row_data` are `int` cells of epoch milliseconds. See `llm.root.md` and `llm.core.md`.
+Rows carry no `workspace_id`; the workspace is the parent table's, and RLS resolves permitted `table_id`s from workspace grants. Every RDS timestamp is a UTC `TIMESTAMPTZ`; dates inside `row_data` are `int` cells of epoch milliseconds. See `llm.root.md` and `llm.core.md`.
 
 ## Column Types
 
@@ -53,7 +52,7 @@ A column has a storage type, and the client chooses how to read it. Each cell is
 | `blob` | Object metadata | one file in S3-compatible storage | None |
 
 The server stores `display` and `note` and never interprets them. Blob cells are written through their dedicated blob endpoints.
-A new table has no columns; `POST /tables/template/{basic,pm,crm,workflow}` seeds a starter set. Adding a column never creates an index. One GIN over `row_data` serves containment queries. A per-column index is not a proven speed-up yet: LatticeQL and the grid's row query do not use it, and creating or dropping one blocks writes to the shared `rows` table while it runs.
+`POST /tables` creates a table, with the `columns` you give it or none, in one transaction. Column order and options (a select's choices, `display`, `note`) change through `PATCH /tables/{id}/config`; a column's name and type through its own route. Adding a column never creates an index. One GIN over `row_data` serves containment queries. A per-column index is not a proven speed-up yet: LatticeQL and the grid's row query do not use it, and creating or dropping one blocks writes to the shared `rows` table while it runs.
 
 A column's type changes only when every stored value already fits it.
 
@@ -100,6 +99,25 @@ Browser URLs use names; backend requests always use the numeric `table_id`. If a
 4. Status moves through todo → in_progress → testing → review → done → merged (a select column; transitions are made by people or the agent tooling in `.agent-skills`, not by the backend)
 5. Ticket text blobs in RustFS track specs/notes per ticket
 ```
+
+## Views and templates are the client's
+
+The server has tables, columns, rows, blobs, indexes and LatticeQL. It has no views and no templates: the web client is a sample of building them on those primitives.
+
+- A view is a row of the workspace's `_config` table, an ordinary table with two `text` columns, `type` and `data` (JSON): `view` holds `{table_id, name, type, config}` and the row id is the view id; `view_orders` holds `{table_id, order, default_view, view_config}`. See `frontend/src/lib/backend/view_store.ts`.
+- A template (PM, CRM, Workflow) is a table created with its columns, followed by its view rows. See `frontend/src/lib/templates/`.
+
+`_config` is visible like any table, and whoever may write to the workspace may change or delete it.
+
+Upgrading to 0.95.0 drops `public.table_views`. **Export before upgrading**, import after:
+
+```bash
+LC_URL=https://host LC_TOKEN=... bash scripts/export_views.sh views.json   # still on 0.94.x
+# upgrade and run the migrations
+LC_URL=https://host LC_TOKEN=... bash scripts/import_views.sh views.json
+```
+
+Each run covers the workspaces its token can reach.
 
 ## Views
 

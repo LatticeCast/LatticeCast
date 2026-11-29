@@ -1,4 +1,4 @@
-"""PostgreSQL refuses a reserved workspace name and a blank view name; the API relays it."""
+"""PostgreSQL refuses a reserved workspace name; the API relays it."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from time import time_ns
 from e2e_base import BASE, api, create_blank_table
 
 
-def test_reserved_workspace_name_and_blank_view_name_are_refused(admin_token):
+def test_reserved_workspace_name_is_refused(admin_token):
     token = admin_token
 
     r = api("POST", "/api/v1/workspaces", token, json={"workspace_name": "Settings"})
@@ -21,16 +21,6 @@ def test_reserved_workspace_name_and_blank_view_name_are_refused(admin_token):
         r = api("PUT", f"/api/v1/workspaces/{workspace_id}", token, json={"workspace_name": "api"})
         assert r.status_code == 422, f"rename to reserved: {r.status_code} {r.text[:200]}"
 
-        table_id = create_blank_table(token, "view_names", workspace_id)
-        r = api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "  ", "type": "table"})
-        assert r.status_code == 422, f"blank view name: {r.status_code} {r.text[:200]}"
-        assert "table_views_name_not_blank" in r.text, r.text[:200]
-
-        r = api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "Grid", "type": "table"})
-        assert r.status_code == 201, r.text[:200]
-        view_id = next(v["view_id"] for v in r.json()["views"] if v.get("name") == "Grid")
-        r = api("PUT", f"/api/v1/tables/{table_id}/views/{view_id}", token, json={"name": ""})
-        assert r.status_code == 422, f"blank rename: {r.status_code} {r.text[:200]}"
     finally:
         api("DELETE", f"/api/v1/workspaces/{workspace_id}", token)
 

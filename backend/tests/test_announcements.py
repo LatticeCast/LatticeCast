@@ -36,7 +36,7 @@ class TestAnnouncementQuery:
 
             with (
                 patch(
-                    "router.api.announcements.TableViewRepository",
+                    "router.api.announcements.TableSchemaRepository",
                     return_value=AsyncMock(get_tables_schema=AsyncMock(return_value=expected_schema)),
                 ) as schema_repo,
                 patch(

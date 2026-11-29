@@ -11,10 +11,10 @@ from config.lattice_ql import compile_lql
 from core.db import get_fixed_identity_session
 from repository.dashboard import DashboardRepository
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository
+from repository.table_schema import TableSchemaRepository
 
 ANNOUNCEMENT_USER_ID = "36baf5e2-b9ae-4ef6-9657-3445a323128c"
-ANNOUNCEMENT_WORKSPACE_ID = "f8bb8500-10f2-4e8c-b0a3-0d5c30778086"
+ANNOUNCEMENT_WORKSPACE_ID = "00000000-0000-0000-0000-100000000001"
 ANNOUNCEMENT_TABLE_NAME = "announcement"
 
 router = APIRouter(prefix="/announcements", tags=["announcements"])
@@ -45,7 +45,7 @@ async def query_announcements(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Announcement table is missing",
         )
-    schema = await TableViewRepository(session).get_tables_schema(
+    schema = await TableSchemaRepository(session).get_tables_schema(
         UUID(ANNOUNCEMENT_WORKSPACE_ID), announcement.table_id
     )
     try:

@@ -26,14 +26,14 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, login, seed_login_info
+from e2e_base import is_view_settings_write, client_api, BASE, api, login, seed_login_info
 
 
 SCREENSHOT_DIR = "/output"
 
 
 def _get_table(table_id: str, token: str) -> dict:
-    r = api("GET", f"/api/v1/tables/{table_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}", token)
     if r.status_code != 200:
         pytest.fail(f"GET /tables/{table_id} failed {r.status_code}: {r.text[:200]}")
     return r.json()
@@ -100,12 +100,12 @@ def test_views_default(browser, admin_token, snapshot) -> None:
     assert r.status_code == 201, f"create table: {r.status_code} {r.text[:200]}"
     TABLE_ID = str(r.json()["table_id"])
 
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token, json={"name": "Kanban", "type": "kanban"})
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token, json={"name": "Kanban", "type": "kanban"})
     assert r.status_code == 201, f"create Kanban view: {r.status_code} {r.text[:200]}"
     schema = r.json()
     kanban_view_id = next(v["view_id"] for v in schema.get("views", []) if v["name"] == "Kanban")
 
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token, json={"name": "Timeline", "type": "timeline"})
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token, json={"name": "Timeline", "type": "timeline"})
     assert r.status_code == 201, f"create Timeline view: {r.status_code} {r.text[:200]}"
     schema = r.json()
     timeline_view_id = next(v["view_id"] for v in schema.get("views", []) if v["name"] == "Timeline")
@@ -134,12 +134,12 @@ def test_views_default(browser, admin_token, snapshot) -> None:
         # ── Step 2: Click Kanban tab; verify default_view persisted ──────────
         print("[2] Click Kanban tab; wait for PATCH /tables/{id}")
         with page.expect_response(
-            lambda r: r.url.rstrip("/").endswith(f"/api/v1/tables/{TABLE_ID}") and r.request.method == "PATCH",
+            is_view_settings_write,
             timeout=8000,
         ) as resp_info:
             page.locator('[data-testid="view-tab-Kanban"]').click()
         patch_resp = resp_info.value
-        assert patch_resp.status == 200, f"PATCH /tables returned {patch_resp.status}"
+        assert patch_resp.status in (200, 201), f"view settings write returned {patch_resp.status}"
         print("[ok] step2: PATCH /tables returned 200")
 
         snap(page, "vd_02_kanban_clicked", snapshot)
@@ -174,12 +174,12 @@ def test_views_default(browser, admin_token, snapshot) -> None:
         # ── Step 4: Click Timeline tab; verify default_view persisted ─────────
         print("[4] Click Timeline tab; wait for PATCH /tables/{id}")
         with page.expect_response(
-            lambda r: r.url.rstrip("/").endswith(f"/api/v1/tables/{TABLE_ID}") and r.request.method == "PATCH",
+            is_view_settings_write,
             timeout=8000,
         ) as resp_info:
             page.locator('[data-testid="view-tab-Timeline"]').click()
         patch_resp = resp_info.value
-        assert patch_resp.status == 200, f"PATCH /tables returned {patch_resp.status}"
+        assert patch_resp.status in (200, 201), f"view settings write returned {patch_resp.status}"
         print("[ok] step4: PATCH /tables returned 200")
 
         snap(page, "vd_04_timeline_clicked", snapshot)

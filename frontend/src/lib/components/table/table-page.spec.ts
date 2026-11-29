@@ -1,7 +1,7 @@
 import { get } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { currentTableId, tables } from '$lib/stores/table_schemas.store';
-import type { Table, TableSchema, ViewConfig } from '$lib/types/table';
+import type { Table, ViewConfig, ViewState } from '$lib/types/table';
 import { updateView } from '$lib/backend/views';
 import { s } from './table-page.svelte';
 
@@ -48,8 +48,7 @@ describe('table view config writes', () => {
 			sent.push(config);
 			if (sent.length === 1) await new Promise<void>((resolve) => (releaseSort = resolve));
 			const view: ViewConfig = { view_id: viewId, name: 'Grid', type: 'table', config };
-			const schema: TableSchema = {
-				columns: [],
+			const state: ViewState = {
 				view_order: [viewId],
 				default_view: viewId,
 				views: [view],
@@ -58,7 +57,7 @@ describe('table view config writes', () => {
 			tables.update((all) =>
 				all.map((table) => (table.table_id === tableId ? { ...table, views: [view] } : table))
 			);
-			return schema;
+			return state;
 		});
 
 		const sort = s.changeSort({ colId: 'title', dir: 'asc' });
@@ -83,7 +82,6 @@ describe('table view config writes', () => {
 		tables.set([table]);
 		s.activeViewId = 1;
 		mockedUpdateView.mockResolvedValue({
-			columns: [],
 			view_order: [1, 2],
 			default_view: 2,
 			views: table.views ?? [],

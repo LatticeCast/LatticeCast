@@ -70,7 +70,7 @@ export interface Column {
 	created_at: string;
 }
 
-/** View config — from PG table_views rows assembled by get_table_schema() */
+/** One view, stored as a row of the workspace's `_config` table. */
 export interface ViewConfig {
 	view_id: number;
 	name: string;
@@ -78,15 +78,18 @@ export interface ViewConfig {
 	config: Record<string, unknown>;
 }
 
-/** Full table schema — returned by ALL schema-mutating PG functions.
- * This is THE shared contract: PG returns it, BE passes through, FE stores as-is. */
+/** What the server returns for a table: its columns. */
 export interface TableSchema {
 	columns: Column[];
+}
+
+/** A table's views and their settings, kept by the client in `_config`. */
+export interface ViewState {
+	views: ViewConfig[];
 	view_order: number[];
 	default_view: number;
-	views: ViewConfig[];
 	/** Sort/group/filter/widths for the implicit Schema tab (view_id 0). */
-	view_config?: Record<string, unknown>;
+	view_config: Record<string, unknown>;
 }
 
 /** Single row — from PG rows table via get_rows() */
@@ -110,13 +113,13 @@ export interface RowQueryResponse {
 	total_pages: number | null;
 }
 
-/** Full table response — from PG get_table() / BE GET /tables/{tid} */
+/** A table as the client holds it: the server's identity and columns, plus our view state. */
 export interface Table {
 	table_id: number;
 	table_name: string;
 	workspace_id: UUID;
 	columns: Column[];
-	view_order: number[];
+	view_order?: number[];
 	default_view?: number;
 	views?: ViewConfig[];
 	view_config?: Record<string, unknown>;
@@ -175,7 +178,6 @@ export interface UpdateTable {
 export interface UpdateColumn {
 	name?: string;
 	type?: ColumnType;
-	options?: ColumnOptions;
 }
 
 export interface UpdateRow {

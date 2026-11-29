@@ -16,9 +16,6 @@ export interface PreloadTable {
 	table_name: string;
 	config: {
 		columns: Column[];
-		view_order: number[];
-		default_view: number;
-		view_config?: Record<string, unknown>;
 	};
 }
 
@@ -75,13 +72,7 @@ export const viewConfig = derived(currentTable, ($t) => $t?.view_config ?? {});
 export function applySchema(schema: TableSchema, tableId?: number): void {
 	const tid = tableId ?? get(currentTableId);
 	if (!tid) return;
-	patchTableCache(tid, {
-		columns: schema.columns,
-		view_order: schema.view_order,
-		default_view: schema.default_view,
-		views: schema.views,
-		view_config: schema.view_config ?? {}
-	});
+	patchTableCache(tid, { columns: schema.columns });
 }
 
 export function applyWorkspacesTables(payload: WorkspacesTablesPayload): void {
@@ -99,14 +90,11 @@ export function applyWorkspacesTables(payload: WorkspacesTablesPayload): void {
 		return payload.tables.map((t) => {
 			const prev = byKey.get(`${t.workspace_id}:${t.table_id}`);
 			return {
+				...prev,
 				table_id: t.table_id,
 				table_name: t.table_name,
 				workspace_id: t.workspace_id,
 				columns: t.config.columns ?? [],
-				view_order: t.config.view_order ?? [],
-				default_view: t.config.default_view ?? 0,
-				views: prev?.views ?? [],
-				view_config: t.config.view_config ?? prev?.view_config ?? {},
 				created_at: prev?.created_at ?? '',
 				updated_at: prev?.updated_at ?? ''
 			};

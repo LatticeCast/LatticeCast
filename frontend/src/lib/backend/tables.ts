@@ -9,6 +9,8 @@ import { BackendApiError, authenticatedRequestBlob, authenticatedRequestJson } f
 import { applySchema, columns } from '$lib/stores/table_schema.store';
 import { rows } from '$lib/stores/table_rows.store';
 import { tables, currentTableId } from '$lib/stores/table_schemas.store';
+import { addView, forgetTable, writeViewOrders } from './view_store';
+import { columnIdByName, TEMPLATES, type TemplateKind } from '$lib/templates';
 import type {
 	Table,
 	TableSchema,
@@ -16,6 +18,7 @@ import type {
 	RowQueryResponse,
 	BlobCellMetadata,
 	CreateTable,
+	ColumnOptions,
 	CreateColumn,
 	CreateRow,
 	UpdateTable,
@@ -37,7 +40,8 @@ export async function fetchTable(tableId: number, workspaceId?: string): Promise
 	currentTableId.set(table.table_id);
 	tables.update((list) => {
 		const idx = list.findIndex((t) => t.table_id === table.table_id);
-		if (idx >= 0) return list.map((t) => (t.table_id === table.table_id ? table : t));
+		// The server knows nothing of views: keep the ones already read.
+		if (idx >= 0) return list.map((t) => (t.table_id === table.table_id ? { ...t, ...table } : t));
 		return [...list, table];
 	});
 	return table;
@@ -57,11 +61,13 @@ export async function updateTable(tableId: number, data: UpdateTable): Promise<T
 		method: 'PUT',
 		body: data
 	});
-	tables.update((list) => list.map((t) => (t.table_id === tableId ? table : t)));
+	tables.update((list) => list.map((t) => (t.table_id === tableId ? { ...t, ...table } : t)));
 	return table;
 }
 
 export async function deleteTable(tableId: number): Promise<void> {
+	const table = get(tables).find((t) => t.table_id === tableId);
+	if (table) await forgetTable(table.workspace_id, tableId);
 	await authenticatedRequestJson<void>(`/tables/${tableId}`, { method: 'DELETE' });
 	tables.update((list) => list.filter((t) => t.table_id !== tableId));
 	if (get(currentTableId) === tableId) currentTableId.set(null);
@@ -105,21 +111,25 @@ export async function deleteColumn(tableId: number, columnId: string): Promise<T
 	return schema;
 }
 
-export async function patchSchema(
+/** Column order and column options are the table's config. */
+export async function patchTableConfig(
 	tableId: number,
-	data: {
-		view_order?: number[];
-		default_view?: number;
-		col_order?: string[];
-		view_config?: Record<string, unknown>;
-	}
+	data: { col_order?: string[]; columns?: Record<string, { options: ColumnOptions }> }
 ): Promise<TableSchema> {
-	const schema = await authenticatedRequestJson<TableSchema>(`/tables/${tableId}`, {
+	const schema = await authenticatedRequestJson<TableSchema>(`/tables/${tableId}/config`, {
 		method: 'PATCH',
 		body: data
 	});
 	applySchema(schema, tableId);
 	return schema;
+}
+
+export async function updateColumnOptions(
+	tableId: number,
+	columnId: string,
+	options: ColumnOptions
+): Promise<TableSchema> {
+	return patchTableConfig(tableId, { columns: { [columnId]: { options } } });
 }
 
 // ─── Rows — mutations update rows store ───────────────────────────────────────
@@ -262,15 +272,28 @@ export async function downloadBlobCell(
 
 // ─── Templates ────────────────────────────────────────────────────────────────
 
+/** Seed a table the way any client could: columns with the table, then its views. */
 export async function createFromTemplate(
-	kind: string,
+	kind: TemplateKind,
 	tableName: string,
 	workspaceId: string
 ): Promise<Table> {
-	const table = await authenticatedRequestJson<Table>(
-		`/tables/template/${encodeURIComponent(kind)}`,
-		{ method: 'POST', body: { table_name: tableName, workspace_id: workspaceId } }
-	);
+	const template = TEMPLATES[kind];
+	const table = await authenticatedRequestJson<Table>('/tables', {
+		method: 'POST',
+		body: { table_name: tableName, workspace_id: workspaceId, columns: template.columns }
+	});
+	const views = template.views(columnIdByName(table.columns), table.table_name);
+	const ids: number[] = [];
+	for (const view of views) {
+		ids.push((await addView(table.workspace_id, table.table_id, view)).viewId);
+	}
+	if (ids.length > 0) {
+		await writeViewOrders(table.workspace_id, table.table_id, {
+			order: ids,
+			default_view: ids[0]
+		});
+	}
 	tables.update((list) => [...list, table]);
 	return table;
 }

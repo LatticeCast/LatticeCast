@@ -22,7 +22,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from e2e_base import BASE, api
+from e2e_base import client_api, BASE, api
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -112,7 +112,7 @@ def test_search(authed_page, admin_token, workspace, snapshot):
     rid_alice, rid_bob, rid_carol, _rid_dave = row_ids
 
     # ── Setup: table view ────────────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": VIEW_NAME, "type": "table"})
     assert r.status_code in (200, 201), f"create view: {r.status_code} {r.text[:200]}"
     view_schema = r.json()

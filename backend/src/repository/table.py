@@ -1,7 +1,7 @@
 # src/repository/table.py
-# V34: Table holds identity only. Column CRUD lives in TableViewRepository
-# (operating on the __schema__ row). Index management stays here because it
-# touches public.rows, not table_views.
+# Table identity and creation; column changes live in TableSchemaRepository.
+# Index management stays here because it touches public.rows.
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -13,40 +13,44 @@ from repository._base import RLSRepository
 
 
 class TableRepository(RLSRepository):
-    async def create_from_template(
+    async def create(
         self,
         workspace_id: UUID,
         table_name: str,
-        kind: str,
+        columns: list[dict[str, Any]],
         created_by: UUID,
     ) -> Table:
-        """V38: Atomic table create + populate via the PG function
-        `create_table_from_template`. One transaction covers the INSERT,
-        the __schema__ + __order__ writes, per-column index creation, and
-        (for templates) the seed views and default-view flag.
+        """Create a table and its columns in one transaction: any refusal leaves nothing.
 
-        The identity is the database's to assign; the caller only names the
-        table, so the new table_id is taken from the function's return value.
+        The identity is the database's to assign; the caller only names the table.
+        No index is created: those are made one column at a time, on request.
         """
-        name = table_name.lower()
         result = await self.session.execute(
-            text("SELECT create_table_from_template(CAST(:ws AS uuid), :name, :kind, CAST(:by AS uuid)) AS table_id"),
-            {"ws": str(workspace_id), "name": name, "kind": kind, "by": str(created_by)},
+            text(
+                "INSERT INTO public.tables (workspace_id, table_name, config, created_by, updated_by) "
+                "VALUES (CAST(:ws AS uuid), :name, jsonb_build_object('columns', '[]'::jsonb), "
+                "CAST(:by AS uuid), CAST(:by AS uuid)) "
+                "RETURNING workspace_id, table_id, table_name, created_at, updated_at"
+            ),
+            {"ws": str(workspace_id), "name": table_name.lower(), "by": str(created_by)},
         )
-        new_id = result.scalar_one()
-        row_result = await self.session.execute(
-            text("SELECT workspace_id, table_id, table_name, created_at, updated_at FROM tables WHERE table_id = :tid"),
-            {"tid": new_id},
-        )
-        row = row_result.mappings().one()
+        row = result.mappings().one()
+        for column in columns:
+            await self.session.execute(
+                text(
+                    "SELECT add_column(CAST(:ws AS uuid), :tid, :name, :type, CAST(:opts AS jsonb), CAST(:by AS uuid))"
+                ),
+                {
+                    "ws": str(workspace_id),
+                    "tid": row["table_id"],
+                    "name": column["name"],
+                    "type": column["type"],
+                    "opts": json.dumps(column["options"]),
+                    "by": str(created_by),
+                },
+            )
         await self.session.commit()
-        return Table(
-            workspace_id=row["workspace_id"],
-            table_id=row["table_id"],
-            table_name=row["table_name"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
+        return Table(**row)
 
     async def get(self, table_id: int) -> Table | None:
         """Primary-key read. The tables_read policy narrows it to workspaces the

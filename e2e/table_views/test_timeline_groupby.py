@@ -27,7 +27,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, login, column_body
+from e2e_base import is_view_update, client_api, BASE, api, login, column_body
 
 
 def _col_id(schema: dict, name: str) -> str:
@@ -99,7 +99,7 @@ def test_timeline_groupby_persists(authed_page, workspace, admin_token, snapshot
     print(f"[ok] Category col → {category_col_id}")
 
     # ── 4. Create timeline view with start/end + initial group_by=Status ─────
-    r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
             json={"name": "Roadmap", "type": "timeline",
                   "config": {
                       "start_col": start_col_id,
@@ -117,7 +117,7 @@ def test_timeline_groupby_persists(authed_page, workspace, admin_token, snapshot
     print(f"[ok] timeline view 'Roadmap' → view_id={tl_view_id}, group_by={initial_group_by!r}")
 
     # API verify: initial group_by is set
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
     assert r.status_code == 200, f"GET view {tl_view_id}: {r.status_code} {r.text[:200]}"
     api_initial = r.json().get("config", {}).get("group_by")
     assert api_initial == status_col_id, (
@@ -161,10 +161,7 @@ def test_timeline_groupby_persists(authed_page, workspace, admin_token, snapshot
 
     # ── step 2: change group_by; wait for PUT; verify UI + API ───────────────
     with page.expect_response(
-        lambda resp: (
-            f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}" in resp.url
-            and resp.request.method == "PUT"
-        ),
+        lambda resp: is_view_update(resp, tl_view_id),
         timeout=10000,
     ):
         page.select_option('[data-testid="timeline-group-by-select"]', category_col_id)
@@ -181,7 +178,7 @@ def test_timeline_groupby_persists(authed_page, workspace, admin_token, snapshot
         page.screenshot(path="/output/tl_groupby_02_changed.png", full_page=True)
 
     # API pillar
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
     assert r.status_code == 200, f"GET view {tl_view_id}: {r.status_code} {r.text[:200]}"
     got_group_by = r.json().get("config", {}).get("group_by")
     assert got_group_by == category_col_id, (
@@ -222,7 +219,7 @@ def test_timeline_groupby_persists(authed_page, workspace, admin_token, snapshot
         page.screenshot(path="/output/tl_groupby_03_after_nav.png", full_page=True)
 
     # API pillar after round-trip navigation
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
     assert r.status_code == 200, f"GET view after nav: {r.status_code} {r.text[:200]}"
     got_group_by2 = r.json().get("config", {}).get("group_by")
     assert got_group_by2 == category_col_id, (

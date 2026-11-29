@@ -31,7 +31,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, reading_of
+from e2e_base import is_view_update, client_api, BASE, api, reading_of
 
 
 _SUFFIX = int(time.time()) % 100000
@@ -57,7 +57,7 @@ def test_kanban_groupby_persists(authed_page, workspace, admin_token, snapshot):
     ws_id, ws_name = workspace
 
     # ── 1. Create PM table — auto-creates Sprint Board (kanban, group_by=Status)
-    r = api("POST", "/api/v1/tables/template/pm", token,
+    r = client_api("POST", "/api/v1/tables/template/pm", token,
             json={"table_name": TABLE_ID, "workspace_name": ws_name})
     assert r.status_code == 201, f"create PM table: {r.status_code} {r.text[:200]}"
     TABLE_ID = str(r.json()["table_id"])
@@ -124,10 +124,7 @@ def test_kanban_groupby_persists(authed_page, workspace, admin_token, snapshot):
 
     # ── step 2: change group_by; wait for PUT; verify UI + API ────────────────
     with page.expect_response(
-        lambda resp: (
-            f"/api/v1/tables/{TABLE_ID}/views/{kanban_view_id}" in resp.url
-            and resp.request.method == "PUT"
-        ),
+        lambda resp: is_view_update(resp, kanban_view_id),
         timeout=10000,
     ):
         page.select_option('[data-testid="group-by-selector"]', new_col_id)
@@ -142,7 +139,7 @@ def test_kanban_groupby_persists(authed_page, workspace, admin_token, snapshot):
         page.screenshot(path="/output/kb_groupby_02_changed.png", full_page=True)
 
     # API pillar
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{kanban_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{kanban_view_id}", token)
     assert r.status_code == 200, f"GET view {kanban_view_id}: {r.status_code} {r.text[:200]}"
     got_group_by = r.json().get("config", {}).get("group_by")
     assert got_group_by == new_col_id, (
@@ -182,7 +179,7 @@ def test_kanban_groupby_persists(authed_page, workspace, admin_token, snapshot):
         page.screenshot(path="/output/kb_groupby_03_after_nav.png", full_page=True)
 
     # API pillar after round-trip navigation
-    r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{kanban_view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{kanban_view_id}", token)
     assert r.status_code == 200, f"GET view after nav: {r.status_code} {r.text[:200]}"
     got_group_by2 = r.json().get("config", {}).get("group_by")
     assert got_group_by2 == new_col_id, (

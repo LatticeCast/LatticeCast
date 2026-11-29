@@ -19,9 +19,10 @@ import {
 	fetchAllRows,
 	queryAllRows,
 	fetchTable,
-	patchSchema
+	patchTableConfig,
+	updateColumnOptions
 } from '$lib/backend/tables';
-import { createView, updateView, deleteView } from '$lib/backend/views';
+import { createView, updateView, deleteView, updateViewSettings } from '$lib/backend/views';
 
 function randomHex(): string {
 	const h = Math.floor(Math.random() * 360);
@@ -470,7 +471,7 @@ class TablePageStore {
 		if (!col) return;
 		error.set(null);
 		try {
-			await updateColumn(this.tableId, colId, { options: { ...col.options, choices } });
+			await updateColumnOptions(this.tableId, colId, { ...col.options, choices });
 			await fetchTable(this.tableId);
 		} catch (e) {
 			error.set(e instanceof Error ? e.message : 'Failed to update options');
@@ -547,7 +548,7 @@ class TablePageStore {
 	 */
 	applyViewConfig(view: ViewConfig) {
 		if (view.type !== 'table') return;
-		// The implicit Schema tab (view_id 0) has no table_views row of its
+		// The implicit Schema tab (view_id 0) has no view row of its
 		// own — its config lives on the table schema instead.
 		const config = this.currentViewConfig(this.tableId, view.view_id);
 		if (config.group) {
@@ -627,7 +628,7 @@ class TablePageStore {
 			const update = typeof patch === 'function' ? patch(current) : patch;
 			const config = { ...current, ...update };
 			if (view) await updateView(tableId, viewId, { config });
-			else await patchSchema(tableId, { view_config: config });
+			else await updateViewSettings(tableId, { view_config: config });
 		}, 'Failed to update view');
 	}
 
@@ -687,7 +688,7 @@ class TablePageStore {
 		}
 		if (view || viewId !== IMPLICIT_TABLE_VIEW.view_id) return null;
 		return (await this.enqueueConfigWrite(
-			() => patchSchema(tableId, { col_order: ordered }),
+			() => patchTableConfig(tableId, { col_order: ordered }),
 			'Failed to save column order'
 		))
 			? 'table'
@@ -702,7 +703,7 @@ class TablePageStore {
 		this.applyViewConfig(view);
 		const tableId = this.tableId;
 		void this.enqueueConfigWrite(
-			() => patchSchema(tableId, { default_view: view.view_id }),
+			() => updateViewSettings(tableId, { default_view: view.view_id }),
 			'Failed to save default view'
 		);
 	}
@@ -711,9 +712,7 @@ class TablePageStore {
 		error.set(null);
 		const config = type === 'dashboard' ? { layout: [], blocks: {} } : {};
 		try {
-			const schema = await createView(this.tableId, { name, type, config });
-			const created = schema.views.find((v) => v.name === name);
-			if (created) this.activeViewId = created.view_id;
+			this.activeViewId = await createView(this.tableId, { name, type, config });
 		} catch (e) {
 			error.set(e instanceof Error ? e.message : 'Failed to create view');
 		}

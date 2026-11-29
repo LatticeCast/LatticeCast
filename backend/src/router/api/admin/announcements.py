@@ -14,9 +14,9 @@ from middleware.auth import get_current_user, get_rls_session
 from models.user import User
 from repository.row import RowRepository
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository
+from repository.table_schema import TableSchemaRepository
 
-ANNOUNCEMENT_WORKSPACE_ID = "f8bb8500-10f2-4e8c-b0a3-0d5c30778086"
+ANNOUNCEMENT_WORKSPACE_ID = "00000000-0000-0000-0000-100000000001"
 ANNOUNCEMENT_TABLE_NAME = "announcement"
 
 router = APIRouter(prefix="/announcements", tags=["admin-announcements"])
@@ -59,7 +59,7 @@ async def create_announcement(
             detail="Announcement table is missing",
         )
 
-    schema = await TableViewRepository(session).get_tables_schema(
+    schema = await TableSchemaRepository(session).get_tables_schema(
         ANNOUNCEMENT_WORKSPACE_ID, announcement.table_id
     )
     columns = {column["name"]: column["column_id"] for column in schema.get("columns", [])}

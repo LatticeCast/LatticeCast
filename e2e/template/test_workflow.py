@@ -20,7 +20,7 @@ import time
 
 import pytest
 
-from e2e_base import BASE, api, reading_of
+from e2e_base import create_from_gallery, BASE, api, reading_of
 
 WF_COLUMNS = [
     ("name",        "text"),
@@ -43,20 +43,10 @@ def test_workflow_template_structure(authed_page, workspace, admin_token, snapsh
     suffix = int(time.time()) % 100000
     table_id = f"wf-tpl-{suffix}"
 
-    # ── Step 1: Create workflow template via API ─────────────────────────
-    print("[1] POST /api/v1/tables/template/workflow")
-    r = api(
-        "POST",
-        "/api/v1/tables/template/workflow",
-        admin_token,
-        json={"table_name": table_id, "workspace_id": ws_id},
-    )
-    assert r.status_code in (200, 201), (
-        f"create workflow template: {r.status_code} {r.text[:300]}"
-    )
-    table_id = str(r.json()["table_id"])
-
-    data = r.json()
+    # ── Step 1: Create workflow from the gallery ─────────────────────────
+    print("[1] create from the template gallery")
+    data = create_from_gallery(authed_page, admin_token, ws_name, "workflow", table_id)
+    table_id = str(data["table_id"])
     columns = data.get("columns", [])
     views = data.get("views", [])
 

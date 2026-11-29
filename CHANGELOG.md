@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.95.0 — 2026-11-29
+
+**Breaking: export views before upgrading** with `scripts/export_views.sh`; V86 drops
+`public.table_views`. Import them afterwards with `scripts/import_views.sh`.
+
+- A column's `options` are the client's own JSON: the server stores them as sent and checks nothing
+  in them (no key list, no note length limit).
+- Column order and column options change through `PATCH /tables/{id}/config`. `PATCH /tables/{id}` is
+  gone and the column route takes only `name` and `type`.
+- Views and templates belong to the client. The view routes, `/tables/template/{kind}`, their
+  PostgreSQL functions and `table_views` are gone, and a table response carries no views.
+- The web client keeps views as rows of each workspace's `_config` table and seeds templates itself.
+  The template gallery gains CRM; the `basic` template is gone.
+- `POST /tables` accepts `columns` and creates all of it or nothing.
+- Imported views get new ids, so an old `?view=N` link may open another view.
+- The announcement workspace id is now `00000000-0000-0000-0000-100000000001` (V88).
+- Fixed: the public announcement query failed on every install, because the system table still had
+  retired column types (V87).
+
 ## 0.94.2 — 2026-11-29
 
 **Behavior change**

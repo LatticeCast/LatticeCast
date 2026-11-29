@@ -1,52 +1,65 @@
 // lib/backend/views.ts
 //
-// Controller: view CRUD → API call + applySchema to stores.
+// Controller: view CRUD. Views are the frontend's data (see view_store.ts);
+// each mutation re-reads them and updates the table cache.
 
-import { authenticatedRequestJson } from './client';
-import { applySchema } from '$lib/stores/table_schema.store';
-import type { TableSchema, UpdateView, ViewConfig } from '$lib/types/table';
+import { get } from 'svelte/store';
+import { addView, changeView, readViewState, removeView, writeViewOrders } from './view_store';
+import { patchTableCache, tables } from '$lib/stores/table_schemas.store';
+import type { UpdateView, ViewState } from '$lib/types/table';
+
+function workspaceOf(tableId: number): string {
+	const table = get(tables).find((t) => t.table_id === tableId);
+	if (!table) throw new Error('Table not found');
+	return table.workspace_id;
+}
 
 // ── Reads ──────────────────────────────────────────────────────────────
 
-export async function fetchViews(tableId: number): Promise<ViewConfig[]> {
-	return authenticatedRequestJson<ViewConfig[]>(`/tables/${tableId}/views`);
+/** Read a table's views, order, default and Schema tab settings into the cache. */
+export async function fetchViews(tableId: number, workspaceId?: string): Promise<ViewState> {
+	const state = await readViewState(workspaceId ?? workspaceOf(tableId), tableId);
+	patchTableCache(tableId, state);
+	return state;
 }
 
-export async function fetchView(tableId: number, viewId: number): Promise<ViewConfig> {
-	return authenticatedRequestJson<ViewConfig>(`/tables/${tableId}/views/${viewId}`);
-}
+// ── Mutations ──────────────────────────────────────────────────────────
 
-// ── Mutations — call API + applySchema ────────────────────────────────
+function apply(tableId: number, state: ViewState): ViewState {
+	patchTableCache(tableId, state);
+	return state;
+}
 
 export async function createView(
 	tableId: number,
 	data: { name: string; type: string; config?: Record<string, unknown> }
-): Promise<TableSchema> {
-	const schema = await authenticatedRequestJson<TableSchema>(`/tables/${tableId}/views`, {
-		method: 'POST',
-		body: data
-	});
-	applySchema(schema);
-	return schema;
+): Promise<number> {
+	const { viewId, state } = await addView(workspaceOf(tableId), tableId, data);
+	apply(tableId, state);
+	return viewId;
 }
 
 export async function updateView(
 	tableId: number,
 	viewId: number,
 	updates: UpdateView
-): Promise<TableSchema> {
-	const schema = await authenticatedRequestJson<TableSchema>(`/tables/${tableId}/views/${viewId}`, {
-		method: 'PUT',
-		body: updates
-	});
-	applySchema(schema, tableId);
-	return schema;
+): Promise<ViewState> {
+	return apply(tableId, await changeView(workspaceOf(tableId), tableId, viewId, updates));
 }
 
-export async function deleteView(tableId: number, viewId: number): Promise<TableSchema> {
-	const schema = await authenticatedRequestJson<TableSchema>(`/tables/${tableId}/views/${viewId}`, {
-		method: 'DELETE'
-	});
-	applySchema(schema);
-	return schema;
+export async function deleteView(tableId: number, viewId: number): Promise<ViewState> {
+	return apply(tableId, await removeView(workspaceOf(tableId), tableId, viewId));
+}
+
+export async function updateViewSettings(
+	tableId: number,
+	patch: {
+		view_order?: number[];
+		default_view?: number;
+		view_config?: Record<string, unknown>;
+	}
+): Promise<ViewState> {
+	const { view_order, ...rest } = patch;
+	const orders = view_order ? { ...rest, order: view_order } : rest;
+	return apply(tableId, await writeViewOrders(workspaceOf(tableId), tableId, orders));
 }

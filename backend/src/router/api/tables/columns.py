@@ -1,5 +1,5 @@
 """Column CRUD — every mutation returns the full table_schemas.config
-({columns, view_order, default_view}) so the FE replaces its local
+({columns}) so the FE replaces its local
 schema cache from the response (server is source of truth).
 """
 
@@ -14,7 +14,7 @@ from middleware.auth import get_current_user, get_rls_session
 from models.table import ColumnCreate, ColumnUpdate
 from models.user import User
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository
+from repository.table_schema import TableSchemaRepository
 from util.pg_errors import http_error_for
 
 from ._shared import _get_table_for_member
@@ -22,8 +22,7 @@ from ._shared import _get_table_for_member
 router = APIRouter(prefix="/tables", tags=["tables"])
 
 
-# Reads: GET /tables/{tid} returns the full schema (columns, view_order,
-# default_view). Per-aspect GETs (columns, view-order) were removed in v40.
+# Reads: GET /tables/{tid} returns the columns.
 # Mutations below all return the full schema config.
 
 
@@ -35,12 +34,12 @@ async def create_column(
     session: AsyncSession = Depends(get_rls_session),
 ) -> dict[str, Any]:
     table = await _get_table_for_member(table_id, user, session)
-    view_repo = TableViewRepository(session)
+    schema_repo = TableSchemaRepository(session)
     try:
-        schema = await view_repo.add_column(
+        schema = await schema_repo.add_column(
             table.workspace_id, table.table_id,
             data.name, data.type,
-            data.options.model_dump(), user.user_id,
+            data.options, user.user_id,
         )
     except IntegrityError as exc:
         await session.rollback()
@@ -63,12 +62,10 @@ async def update_column(
     session: AsyncSession = Depends(get_rls_session),
 ) -> dict[str, Any]:
     table = await _get_table_for_member(table_id, user, session)
-    view_repo = TableViewRepository(session)
+    schema_repo = TableSchemaRepository(session)
     patch = data.model_dump(exclude_unset=True)
-    if "options" in patch:
-        patch["options"] = data.options.model_dump() if data.options is not None else {}
     try:
-        await view_repo.update_column(
+        await schema_repo.update_column(
             table.workspace_id, table.table_id, column_id, patch, user.user_id
         )
     except IntegrityError as exc:
@@ -89,7 +86,7 @@ async def update_column(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Column not found") from exc
         raise
     await invalidate_schema_cache(str(table.workspace_id))
-    return await view_repo.get_tables_schema(table.workspace_id, table.table_id)
+    return await schema_repo.get_tables_schema(table.workspace_id, table.table_id)
 
 
 @router.delete("/{table_id}/columns/{column_id}")
@@ -100,9 +97,9 @@ async def delete_column(
     session: AsyncSession = Depends(get_rls_session),
 ) -> dict[str, Any]:
     table = await _get_table_for_member(table_id, user, session)
-    view_repo = TableViewRepository(session)
+    schema_repo = TableSchemaRepository(session)
     try:
-        await view_repo.delete_column(
+        await schema_repo.delete_column(
             table.workspace_id, table.table_id, column_id, user.user_id
         )
     except Exception as e:
@@ -110,7 +107,7 @@ async def delete_column(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Column not found") from e
         raise
     await invalidate_schema_cache(str(table.workspace_id))
-    return await view_repo.get_tables_schema(table.workspace_id, table.table_id)
+    return await schema_repo.get_tables_schema(table.workspace_id, table.table_id)
 
 
 # ── Per-column indexes: created on demand, never by add_column ──────────────
@@ -161,13 +158,13 @@ async def list_indexes(
 ) -> dict[str, Any]:
     """Which columns of this table have an index, and what serves each of the others."""
     table = await _get_table_for_member(table_id, user, session)
-    schema = await TableViewRepository(session).get_tables_schema(table.workspace_id, table.table_id)
+    schema = await TableSchemaRepository(session).get_tables_schema(table.workspace_id, table.table_id)
     indexes = await TableRepository(session).list_column_indexes(table.workspace_id, table.table_id)
     return {"columns": [_index_state(table, c, indexes) for c in schema["columns"] if "column_id" in c and "type" in c]}
 
 
 async def _column_of(table: Any, column_id: str, session: AsyncSession) -> dict[str, Any]:
-    schema = await TableViewRepository(session).get_tables_schema(table.workspace_id, table.table_id)
+    schema = await TableSchemaRepository(session).get_tables_schema(table.workspace_id, table.table_id)
     for column in schema["columns"]:
         if column.get("column_id") == column_id:
             return column

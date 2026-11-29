@@ -30,7 +30,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from e2e_base import BASE, api, seed_login_info
+from e2e_base import is_view_update, client_api, BASE, api, seed_login_info
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -39,7 +39,7 @@ VIEW_NAME = "Filter Test View"
 
 
 def get_view_config(token: str, table_id: str, view_id: int) -> dict:
-    r = api("GET", f"/api/v1/tables/{table_id}/views/{view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views/{view_id}", token)
     assert r.status_code == 200, f"GET view {view_id}: {r.status_code} {r.text[:200]}"
     return r.json()
 
@@ -133,7 +133,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
         rid_alice, rid_bob, rid_carol, rid_dave = row_ids
 
         # ── Setup: table view ────────────────────────────────────────────────
-        r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+        r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
                 json={"name": VIEW_NAME, "type": "table"})
         assert r.status_code in (200, 201), f"create view: {r.status_code} {r.text[:200]}"
         view_schema = r.json()
@@ -209,8 +209,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
             value_input = filter_row.first.locator("input")
 
             with page.expect_response(
-                lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                          and r.request.method == "PUT",
+                lambda r: is_view_update(r),
                 timeout=10000,
             ):
                 value_input.fill("a")
@@ -307,8 +306,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
             value_input2 = second_row.locator("input")
 
             with page.expect_response(
-                lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                          and r.request.method == "PUT",
+                lambda r: is_view_update(r),
                 timeout=10000,
             ):
                 value_input2.fill("active")
@@ -346,8 +344,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
                 pytest.fail("'Clear all' button not visible")
 
             with page.expect_response(
-                lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                          and r.request.method == "PUT",
+                lambda r: is_view_update(r),
                 timeout=10000,
             ):
                 clear_btn.click()
@@ -390,8 +387,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
             op_select3 = empty_row.locator("select").nth(1)
 
             with page.expect_response(
-                lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                          and r.request.method == "PUT",
+                lambda r: is_view_update(r),
                 timeout=10000,
             ):
                 op_select3.select_option(value="is_empty")
@@ -424,8 +420,7 @@ def test_view_table_filter(browser, admin_token, snapshot) -> None:
             remove_btn = empty_row.locator('button[aria-label="Remove condition"]')
 
             with page.expect_response(
-                lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                          and r.request.method == "PUT",
+                lambda r: is_view_update(r),
                 timeout=10000,
             ):
                 remove_btn.click()

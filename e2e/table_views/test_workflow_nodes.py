@@ -31,7 +31,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, column_body
+from e2e_base import client_api, BASE, api, column_body
 
 
 _TS = int(time.time())
@@ -164,7 +164,7 @@ def test_workflow_nodes(authed_page, admin_token, snapshot) -> None:
         print(f"[setup] 5 rows seeded (3 root, 2 sub)")
 
         # ── Setup: create workflow view ──────────────────────────────────
-        r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+        r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
                 json={"name": "Workflow", "type": "workflow"})
         assert r.status_code in (200, 201), (
             f"create workflow view: {r.status_code} {r.text[:200]}"

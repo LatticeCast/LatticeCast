@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from time import time_ns
 
-from e2e_base import BASE, api, create_blank_table
+from e2e_base import client_api, BASE, api, create_blank_table
 
 
 def _add(token, table_id, name, col_type):
@@ -49,7 +49,7 @@ def test_type_change_and_int_input(authed_page, workspace, admin_token):
     assert r.status_code == 200, r.text[:200]
 
     # Typing a fraction into the int cell is refused, not truncated to 1.
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "Grid", "type": "table"})
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "Grid", "type": "table"})
     assert r.status_code == 201, r.text[:200]
     page.goto(f"{BASE}/{ws_name}/{table_id}", wait_until="domcontentloaded")
     page.get_by_test_id("view-tab-Grid").click()

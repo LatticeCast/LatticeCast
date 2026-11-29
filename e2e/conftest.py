@@ -11,7 +11,7 @@ import os
 import pytest
 from playwright.sync_api import sync_playwright
 
-from e2e_base import BASE, api, connect_browser, create_template_table, login, pace_browser, seed_login_info
+from e2e_base import BASE, api, connect_browser, create_seeded_table, login, pace_browser, seed_login_info
 
 
 def pytest_addoption(parser):
@@ -68,5 +68,5 @@ def pm_table(admin_token, workspace):
     ws_id, ws_name = workspace
     suffix = int(time.time() * 1000) % 10_000_000
     table_name = f"pm-{suffix}"
-    schema = create_template_table(admin_token, "pm", table_name, ws_name)
+    schema = create_seeded_table(admin_token, "pm", table_name, ws_name)
     yield str(schema["table_id"]), ws_id, schema.get("columns", []), schema.get("views", [])

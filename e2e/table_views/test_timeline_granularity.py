@@ -26,7 +26,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, seed_login_info, column_body
+from e2e_base import is_view_update, client_api, BASE, api, seed_login_info, column_body
 
 
 SCREENSHOT_DIR = "/output"
@@ -108,7 +108,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
 
         # ── 4. Create timeline view ──────────────────────────────────────────
         # Default granularity is "month" (no explicit key in config)
-        r = api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
+        r = client_api("POST", f"/api/v1/tables/{TABLE_ID}/views", token,
                 json={"name": "Roadmap", "type": "timeline",
                       "config": {
                           "start_col": start_col_id,
@@ -156,10 +156,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
 
         # ── step 2: switch to "day"; wait for PUT; verify UI + API ───────
         with page.expect_response(
-            lambda resp: (
-                f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}" in resp.url
-                and resp.request.method == "PUT"
-            ),
+            lambda resp: is_view_update(resp, tl_view_id),
             timeout=10000,
         ):
             page.locator('[data-testid="timeline-granularity-day-btn"]').click()
@@ -174,7 +171,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
         snap(page, "tl_gran_02_day", snapshot)
 
         # API pillar
-        r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+        r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
         assert r.status_code == 200, \
             f"GET view {tl_view_id}: {r.status_code} {r.text[:200]}"
         got_gran = r.json().get("config", {}).get("granularity")
@@ -184,10 +181,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
 
         # ── step 3: switch to "week"; wait for PUT; verify UI + API ──────
         with page.expect_response(
-            lambda resp: (
-                f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}" in resp.url
-                and resp.request.method == "PUT"
-            ),
+            lambda resp: is_view_update(resp, tl_view_id),
             timeout=10000,
         ):
             page.locator('[data-testid="timeline-granularity-week-btn"]').click()
@@ -202,7 +196,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
         snap(page, "tl_gran_03_week", snapshot)
 
         # API pillar
-        r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+        r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
         assert r.status_code == 200, \
             f"GET view {tl_view_id}: {r.status_code} {r.text[:200]}"
         got_gran = r.json().get("config", {}).get("granularity")
@@ -240,7 +234,7 @@ def test_timeline_granularity(browser, admin_token, snapshot) -> None:
         snap(page, "tl_gran_04_after_nav", snapshot)
 
         # API pillar after round-trip navigation
-        r = api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
+        r = client_api("GET", f"/api/v1/tables/{TABLE_ID}/views/{tl_view_id}", token)
         assert r.status_code == 200, \
             f"GET view after nav: {r.status_code} {r.text[:200]}"
         got_gran2 = r.json().get("config", {}).get("granularity")

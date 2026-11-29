@@ -36,7 +36,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, column_body
+from e2e_base import client_api, BASE, api, column_body
 
 COL_NAME = "Done"
 
@@ -85,7 +85,7 @@ def test_checkbox_toggle(authed_page, workspace, admin_token, snapshot):
     print(f"[ok] checkbox column {COL_NAME!r} → {col_id[:8]}…")
 
     # ── 3. Create table view ───────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
     print("[ok] table view created")

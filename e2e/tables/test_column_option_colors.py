@@ -32,7 +32,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, reading_of
+from e2e_base import client_api, BASE, api, reading_of
 
 NEW_COLOR = "#e74c3c"
 # Browser normalizes #RRGGBB → rgb(R, G, B) in getAttribute('style')
@@ -85,7 +85,7 @@ def test_column_option_colors(authed_page, pm_table, admin_token, snapshot):
     print(f"[ok] kanban view found: view_id={kanban_views[0].get('view_id')}")
 
     # ── Add a Table view (PM template only creates kanban + timeline) ──────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code == 201, f"add Table view: {r.status_code} {r.text[:200]}"
     print("[ok] added 'Table' view to PM table")
@@ -170,7 +170,7 @@ def test_column_option_colors(authed_page, pm_table, admin_token, snapshot):
 
     with page.expect_response(
         lambda resp: (
-            f"/api/v1/tables/{table_id}/columns/{status_col_id}" in resp.url
+            f"/api/v1/tables/{table_id}/config" in resp.url
             and resp.request.method == "PATCH"
             and resp.ok
         ),

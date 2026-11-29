@@ -52,11 +52,11 @@ class TestCompileLql:
                 patch("config.lattice_ql.cache_get", AsyncMock(return_value=None)),
                 patch("config.lattice_ql.cache_set", AsyncMock()),
                 patch("config.lattice_ql.TableRepository") as MockRepo,
-                patch("config.lattice_ql.TableViewRepository") as MockViewRepo,
+                patch("config.lattice_ql.TableSchemaRepository") as MockSchemaRepo,
             ):
                 instance = MockRepo.return_value
                 instance.list_by_workspace = AsyncMock(return_value=[fake_table])
-                MockViewRepo.return_value.get_tables_schema = AsyncMock(
+                MockSchemaRepo.return_value.get_tables_schema = AsyncMock(
                     return_value={"columns": fake_table.columns}
                 )
 

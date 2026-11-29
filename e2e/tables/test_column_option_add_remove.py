@@ -31,7 +31,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, reading_of
+from e2e_base import client_api, BASE, api, reading_of
 
 NEW_OPTION = "blocked"
 
@@ -90,7 +90,7 @@ def test_column_option_add_remove(authed_page, pm_table, admin_token, snapshot):
     print(f"[ok] Status col ({status_col_id[:8]}…) choices={original_values}")
 
     # ── Add a Table view ─────────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code == 201, f"add Table view: {r.status_code} {r.text[:200]}"
     print("[ok] added 'Table' view")
@@ -148,7 +148,7 @@ def test_column_option_add_remove(authed_page, pm_table, admin_token, snapshot):
     save_btn = '[data-testid="manage-options-save-btn"]'
     with page.expect_response(
         lambda resp: (
-            f"/api/v1/tables/{table_id}/columns/{status_col_id}" in resp.url
+            f"/api/v1/tables/{table_id}/config" in resp.url
             and resp.request.method == "PATCH"
             and resp.ok
         ),
@@ -220,7 +220,7 @@ def test_column_option_add_remove(authed_page, pm_table, admin_token, snapshot):
     # Save and wait for PATCH
     with page.expect_response(
         lambda resp: (
-            f"/api/v1/tables/{table_id}/columns/{status_col_id}" in resp.url
+            f"/api/v1/tables/{table_id}/config" in resp.url
             and resp.request.method == "PATCH"
             and resp.ok
         ),

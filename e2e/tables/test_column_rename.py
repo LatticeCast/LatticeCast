@@ -33,7 +33,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import client_api, BASE, api
 
 ADMIN_USER = "lattice"
 ORIGINAL_NAME = "Original Name"
@@ -87,7 +87,7 @@ def test_column_rename(authed_page, workspace, admin_token, snapshot):
     print(f"[ok] column {ORIGINAL_NAME!r} → {col_id[:8]}…")
 
     # ── 3. Create a table view so the grid renders ─────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
     print("[ok] table view created")

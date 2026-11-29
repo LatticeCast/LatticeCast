@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from time import time_ns
 
-from e2e_base import api
+from e2e_base import client_api, api
 
 
 def _put_blob(gate: Barrier, token: str, table_id: int, row_id: int, doc_column: str):
@@ -36,7 +36,7 @@ def test_blob_put_during_workspace_delete(admin_token):
         workspace_id = created.json()["workspace_id"]
         deleted = False
         try:
-            table_response = api(
+            table_response = client_api(
                 "POST",
                 "/api/v1/tables/template/basic",
                 token,

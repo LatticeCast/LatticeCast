@@ -14,7 +14,8 @@
 	import { rows } from '$lib/stores/table_rows.store';
 
 	// Controller
-	import { patchSchema, fetchRows, fetchAllRows, ROW_PAGE_SIZE } from '$lib/backend/tables';
+	import { fetchRows, fetchAllRows, ROW_PAGE_SIZE } from '$lib/backend/tables';
+	import { updateViewSettings } from '$lib/backend/views';
 	import {
 		currentWorkspaceId,
 		currentTableId,
@@ -234,7 +235,7 @@
 		(async () => {
 			try {
 				if (!viewsP || !rowsP) return;
-				const [viewsList, firstRows] = await Promise.all([
+				const [viewState, firstRows] = await Promise.all([
 					viewsP,
 					rowsP,
 					...(tableP ? [tableP] : [])
@@ -249,9 +250,9 @@
 						currentTableId.set(tableParam);
 					}
 
-					patchTableCache(tableParam, { views: viewsList });
+					patchTableCache(tableParam, viewState);
 
-					const loadedViews = viewsList;
+					const loadedViews = viewState.views;
 					const hasUserTable = loadedViews.some((v) => v.view_id === IMPLICIT_TABLE_VIEW.view_id);
 					const candidates = hasUserTable ? loadedViews : [IMPLICIT_TABLE_VIEW, ...loadedViews];
 					const dv = get(defaultView);
@@ -364,7 +365,7 @@
 		const reordered = [...userViewIds];
 		reordered.splice(fromIdx, 1);
 		reordered.splice(toIdx, 0, fromId);
-		await patchSchema(s.tableId, { view_order: reordered }).catch(() => {});
+		await updateViewSettings(s.tableId, { view_order: reordered }).catch(() => {});
 	}
 </script>
 

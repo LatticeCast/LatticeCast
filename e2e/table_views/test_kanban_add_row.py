@@ -25,7 +25,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, seed_login_info
+from e2e_base import client_api, BASE, api, seed_login_info
 
 
 TARGET_LANE = "todo"
@@ -67,7 +67,7 @@ def test_kanban_add_row(browser, admin_token, snapshot) -> None:
 
     try:
         # ── Setup: PM table (auto-creates Sprint Board kanban view) ───────────
-        r = api("POST", "/api/v1/tables/template/pm", token,
+        r = client_api("POST", "/api/v1/tables/template/pm", token,
                 json={"table_name": TABLE_ID, "workspace_name": WORKSPACE_NAME})
         assert r.status_code == 201, f"create PM table: {r.status_code} {r.text[:200]}"
         TABLE_ID = str(r.json()["table_id"])

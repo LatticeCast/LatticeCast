@@ -9,7 +9,7 @@ from lattice_ql.error import LatticeQLError
 
 from config.pg_cache import cache_delete, cache_get, cache_set
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository
+from repository.table_schema import TableSchemaRepository
 
 _SCHEMA_TTL = 60  # seconds
 
@@ -32,11 +32,11 @@ _LQL_KIND_BY_COLUMN_TYPE: dict[str, str] = {
 async def _build_schema(workspace_id: str, session: Any) -> dict[str, Any]:
     """Build the LatticeQL workspace schema from each table's __schema__ row."""
     table_repo = TableRepository(session)
-    view_repo = TableViewRepository(session)
+    schema_repo = TableSchemaRepository(session)
     tables = await table_repo.list_by_workspace(UUID(workspace_id))
     out: dict[str, Any] = {}
     for t in tables:
-        cols = (await view_repo.get_tables_schema(t.workspace_id, t.table_id))["columns"]
+        cols = (await schema_repo.get_tables_schema(t.workspace_id, t.table_id))["columns"]
         columns: dict[str, Any] = {}
         for c in cols:
             if not ("name" in c and "column_id" in c and "type" in c):

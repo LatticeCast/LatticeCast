@@ -6,7 +6,7 @@ from time import time_ns
 
 from playwright.sync_api import expect
 
-from e2e_base import BASE, api, create_blank_table
+from e2e_base import client_api, BASE, api, create_blank_table
 
 TOO_BIG = "9007199254740993"  # above 2^53: JavaScript cannot carry it exactly
 
@@ -16,7 +16,7 @@ def _setup(token, ws_name):
     r = api("POST", f"/api/v1/tables/{table_id}/columns", token, json={"name": "count", "type": "int"})
     assert r.status_code == 201, r.text[:200]
     column = r.json()["columns"][0]["column_id"]
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "Grid", "type": "table"})
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token, json={"name": "Grid", "type": "table"})
     assert r.status_code == 201, r.text[:200]
     return table_id, column
 

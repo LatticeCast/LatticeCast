@@ -41,7 +41,7 @@ def verify(psql_fn) -> list[str]:
     errors: list[str] = []
 
     # Structural: RLS enabled
-    for table in ("rows", "tables", "table_views"):
+    for table in ("rows", "tables"):
         result = psql_fn(
             f"SELECT rowsecurity FROM pg_tables "
             f"WHERE schemaname='public' AND tablename='{table}';"
@@ -56,8 +56,6 @@ def verify(psql_fn) -> list[str]:
         ("tables", "tables_write_insert"),
         ("rows", "rows_read"),
         ("rows", "rows_write_insert"),
-        ("table_views", "table_views_read"),
-        ("table_views", "table_views_write_insert"),
     ]:
         result = psql_fn(
             f"SELECT 1 FROM pg_policies "
@@ -68,7 +66,7 @@ def verify(psql_fn) -> list[str]:
 
     # V71: child policies resolve the caller's legal table ids from the
     # workspace grants instead of trusting a workspace_id on the child row.
-    for table in ("rows", "table_views"):
+    for table in ("rows",):
         result = psql_fn(
             "SELECT qual FROM pg_policies "
             "WHERE schemaname='public' "
@@ -228,85 +226,6 @@ def verify(psql_fn) -> list[str]:
     )
     if not count.isdigit() or int(count) == 0:
         errors.append("RLS BEHAVIORAL: user A cannot SELECT from own workspace tables")
-
-    # SELECT isolation: user A cannot see workspace B views. V71 removed the
-    # workspace_id column, so isolation is addressed through the table id.
-    count = _as_app(
-        psql_fn,
-        _USER_A,
-        f"SELECT COUNT(*) FROM public.table_views WHERE table_id = {tbl_b};",
-    )
-    if count.isdigit() and int(count) > 0:
-        errors.append("RLS BEHAVIORAL: user A can SELECT from workspace B table_views")
-
-    # v40: table_views.name and .type are gone — they live inside config
-    # JSONB. view_id is auto-assigned by trg_set_view_id_fn (DEFAULT 0
-    # sentinel after V16). Filter by config->>'name' for behavioral
-    # assertions.
-    _test_name = "rls_test_view"
-
-    # INSERT positive: user A can insert a kanban view into workspace A.
-    _as_app(
-        psql_fn,
-        _USER_A,
-        f"INSERT INTO public.table_views "
-        f"(table_id, config) "
-        f"VALUES ({tbl_a},"
-        f"""'{{"name":"{_test_name}","type":"kanban"}}'::jsonb);""",
-    )
-    count = _as_app(
-        psql_fn,
-        _USER_A,
-        f"SELECT COUNT(*) FROM public.table_views "
-        f"WHERE table_id = {tbl_a} "
-        f"  AND config->>'name'='{_test_name}';",
-    )
-    if not count.isdigit() or int(count) != 1:
-        errors.append(
-            "RLS BEHAVIORAL: user A cannot INSERT into own workspace table_views"
-        )
-
-    # UPDATE positive: user A can update the view's config.
-    _as_app(
-        psql_fn,
-        _USER_A,
-        f"""UPDATE public.table_views """
-        f"""SET config = config || '{{"type":"timeline"}}'::jsonb """
-        f"""WHERE table_id = {tbl_a} """
-        f"""  AND config->>'name'='{_test_name}';""",
-    )
-    type_after = _as_app(
-        psql_fn,
-        _USER_A,
-        f"SELECT 1 FROM public.table_views "
-        f"WHERE table_id = {tbl_a} "
-        f"  AND config->>'name'='{_test_name}' "
-        f"  AND config->>'type'='timeline';",
-    )
-    if type_after != "1":
-        errors.append(
-            "RLS BEHAVIORAL: user A cannot UPDATE in own workspace table_views"
-        )
-
-    # DELETE positive: user A can delete the view.
-    _as_app(
-        psql_fn,
-        _USER_A,
-        f"DELETE FROM public.table_views "
-        f"WHERE table_id = {tbl_a} "
-        f"  AND config->>'name'='{_test_name}';",
-    )
-    count = _as_app(
-        psql_fn,
-        _USER_A,
-        f"SELECT COUNT(*) FROM public.table_views "
-        f"WHERE table_id = {tbl_a} "
-        f"  AND config->>'name'='{_test_name}';",
-    )
-    if count != "0":
-        errors.append(
-            "RLS BEHAVIORAL: user A cannot DELETE in own workspace table_views"
-        )
 
     # V71 rows: the row carries no workspace, so the table id is the whole
     # authority. A member of workspace A must be able to write its own table

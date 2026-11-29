@@ -26,7 +26,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, reading_of, epoch_ms
+from e2e_base import client_api, BASE, api, reading_of, epoch_ms
 
 
 _TS = int(time.time()) % 100000
@@ -74,7 +74,7 @@ def test_row_delete_disappears_everywhere(authed_page, admin_token, workspace, s
     print(f"[ok] login 'lattice'")
 
     # ── Setup: PM table ───────────────────────────────────────────────────
-    r = api("POST", "/api/v1/tables/template/pm", token,
+    r = client_api("POST", "/api/v1/tables/template/pm", token,
             json={"table_name": TABLE_ID, "workspace_name": ws_name})
     assert r.status_code == 201, f"create PM table: {r.status_code} {r.text[:200]}"
     TABLE_ID = str(r.json()["table_id"])

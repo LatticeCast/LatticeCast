@@ -1,19 +1,18 @@
 """CRUD on the tables collection + per-table identity + schema PATCH.
 
-- POST  /tables                       — create blank table
+- POST  /tables                       — create a table, with its columns
 - GET   /tables                       — list all tables across user's workspaces
 - GET   /tables/{table_id}            — single table (full schema snapshot)
 - PUT   /tables/{table_id}            — rename (changes table_name, never the id)
 - DELETE /tables/{table_id}           — drop table
-- PATCH /tables/{table_id}            — update {view_order, default_view, col_order,
-                                        view_config}; returns the new full TableSchema
+- PATCH /tables/{table_id}/config     — column order and options; returns the new TableSchema
 """
 
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +21,7 @@ from middleware.auth import get_current_user, get_rls_session
 from models.table import TableCreate, TableResponse, TableUpdate
 from models.user import User
 from repository.table import TableRepository
-from repository.table_view import TableViewRepository, schema_from_config
+from repository.table_schema import TableSchemaRepository, schema_from_config
 from repository.workspace import WorkspaceRepository
 from util.pg_errors import http_error_for
 
@@ -42,8 +41,7 @@ async def create_table(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_rls_session),
 ):
-    """Create a table with no columns: the user adds the ones they want. Columns
-    come from `POST /tables/template/{kind}` (basic, pm, crm, workflow)."""
+    """Create a table, with the given columns or none. All of it happens or none of it."""
     ws_repo = WorkspaceRepository(session)
     if data.workspace_id:
         workspace = await ws_repo.resolve_workspace(data.workspace_id)
@@ -61,15 +59,17 @@ async def create_table(
 
     table_repo = TableRepository(session)
     try:
-        table = await table_repo.create_from_template(
+        table = await table_repo.create(
             workspace_id=workspace_id,
             table_name=data.table_name,
-            kind="blank",
+            columns=[
+                {"name": c.name, "type": c.type, "options": c.options} for c in data.columns
+            ],
             created_by=user.user_id,
         )
     except DBAPIError as exc:
-        # V67's UNIQUE (workspace_id, table_name) rejects a duplicate name;
-        # translate that to 409 instead of letting it surface as a 500.
+        await session.rollback()
+        # A taken table name or a repeated column name is a 409, a refused type a 422.
         raise http_error_for(exc) or exc from exc
     await invalidate_schema_cache(str(workspace_id))
     return await _build_table_response(table, session)
@@ -80,12 +80,8 @@ async def list_tables(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_rls_session),
 ):
-    """List RLS-visible tables and their schemas with two data queries."""
+    """List RLS-visible tables and their schemas with one data query."""
     table_rows = await TableRepository(session).list_all_with_config()
-    views = await TableViewRepository(session).list_for_tables([row["table_id"] for row in table_rows])
-    views_by_table: dict[int, list[Any]] = {}
-    for view in views:
-        views_by_table.setdefault(view.table_id, []).append(view)
     return [
         table_response_data(
             row["workspace_id"],
@@ -93,7 +89,7 @@ async def list_tables(
             row["table_name"],
             row["created_at"],
             row["updated_at"],
-            schema_from_config(row["config"] or {}, views_by_table.get(row["table_id"], [])),
+            schema_from_config(row["config"] or {}),
         )
         for row in table_rows
     ]
@@ -150,45 +146,48 @@ async def delete_table(
 
 
 # ── PATCH /tables/{table_id} ───────────────────────────────────────────
-# One endpoint covers FE drag-reorder-views, click-set-default-view, and
-# drag-reorder-columns. Body is a partial — any subset of the three keys.
-# Returns the new full TableSchema so the FE replaces its local cache
-# from the response.
+# The table's config: column order and column options. The options are the
+# client's own and are stored as sent. Name and type are changed on the column.
+# Returns the new TableSchema so the client replaces its cache from the response.
 
 
-class SchemaPatch(BaseModel):
-    view_order: list[int] | None = None
-    default_view: int | None = None
+class ColumnConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    options: dict[str, Any]
+
+
+class TableConfigPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     col_order: list[str] | None = None
-    view_config: dict[str, Any] | None = None
+    columns: dict[str, ColumnConfig] = Field(default_factory=dict, description="Keyed by column_id.")
 
 
-@router.patch("/{table_id}")
-async def patch_schema(
+@router.patch("/{table_id}/config")
+async def patch_config(
     table_id: int,
-    data: SchemaPatch,
+    data: TableConfigPatch,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_rls_session),
 ) -> dict[str, Any]:
     table = await _get_table_for_member(table_id, user, session)
     await _require_write(table.workspace_id, user.user_id, WorkspaceRepository(session))
-    view_repo = TableViewRepository(session)
-
-    if data.view_order is not None:
-        await view_repo.set_order(table.workspace_id, table.table_id, data.view_order, updated_by=user.user_id)
-    if data.col_order is not None:
-        await view_repo.update_col_order(table.workspace_id, table.table_id, data.col_order, updated_by=user.user_id)
-        await invalidate_schema_cache(str(table.workspace_id))
-    if data.view_config is not None:
-        await view_repo.update_view_config(
-            table.workspace_id, table.table_id, data.view_config, updated_by=user.user_id
+    try:
+        schema = await TableSchemaRepository(session).update_config(
+            table.workspace_id,
+            table.table_id,
+            data.col_order,
+            {column_id: column.options for column_id, column in data.columns.items()},
+            updated_by=user.user_id,
         )
-    if "default_view" in data.model_fields_set:
-        try:
-            await view_repo.set_default_view(
-                table.workspace_id, table.table_id, data.default_view, updated_by=user.user_id
-            )
-        except Exception as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-
-    return await view_repo.get_tables_schema(table.workspace_id, table.table_id)
+    except DBAPIError as exc:
+        await session.rollback()
+        mapped = http_error_for(exc)
+        if mapped is not None:
+            raise mapped from exc
+        if "not found" in str(exc).lower():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Column not found") from exc
+        raise
+    await invalidate_schema_cache(str(table.workspace_id))
+    return schema

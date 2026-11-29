@@ -40,7 +40,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api, column_body, reading_of
+from e2e_base import client_api, BASE, api, column_body, reading_of
 
 DT_COL = "Event At"
 DATE_COL = "Event Day"
@@ -136,7 +136,7 @@ def test_datetime_column_type(authed_page, workspace, admin_token, snapshot):
     assert reading_of(persisted) == "datetime", f"re-read display={persisted['options']!r}, expected datetime"
     print("[ok] API: int column read as datetime persisted in the schema")
 
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": "Table", "type": "table", "config": {}})
     assert r.status_code in (200, 201), f"create table view: {r.status_code} {r.text[:200]}"
 

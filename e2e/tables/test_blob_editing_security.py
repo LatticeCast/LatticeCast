@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect
 
-from e2e_base import BASE, api, column_body
+from e2e_base import client_api, BASE, api, column_body
 
 
 def test_document_row_edits_and_sanitized_preview(authed_page, admin_token, workspace, snapshot):
@@ -20,7 +20,7 @@ def test_document_row_edits_and_sanitized_preview(authed_page, admin_token, work
                      json=column_body(name, kind, options))
         assert result.status_code == 201, result.text
         columns[name] = next(c["column_id"] for c in result.json()["columns"] if c["name"] == name)
-    result = api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
+    result = client_api("POST", f"/api/v1/tables/{table_id}/views", admin_token,
                  json={"name": "Table", "type": "table", "config": {}})
     assert result.status_code == 201, result.text
     result = api("POST", f"/api/v1/tables/{table_id}/rows", admin_token,

@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 import type { Node, Edge, XYPosition } from '@xyflow/svelte';
 import type { Row, Column } from '$lib/types/table';
-import { createRow, updateRow, deleteRow, updateColumn } from '$lib/backend/tables';
+import { createRow, updateRow, deleteRow, updateColumnOptions } from '$lib/backend/tables';
 
 export const screenToFlowStore = writable<(p: XYPosition) => XYPosition>(() => ({ x: 0, y: 0 }));
 
@@ -258,8 +258,9 @@ export async function addSubgraph(tableId: number, columns: Column[], name: stri
 	if (!col) return;
 	const existing = col.options?.choices ?? [];
 	if (existing.some((c) => c.value === name)) return;
-	await updateColumn(tableId, col.column_id, {
-		options: { ...col.options, choices: [...existing, { value: name, color: '#6b7280' }] }
+	await updateColumnOptions(tableId, col.column_id, {
+		...col.options,
+		choices: [...existing, { value: name, color: '#6b7280' }]
 	});
 }
 
@@ -286,7 +287,7 @@ export async function renameSubgraph(
 		);
 
 	await Promise.all([
-		updateColumn(tableId, col.column_id, { options: { ...col.options, choices } }),
+		updateColumnOptions(tableId, col.column_id, { ...col.options, choices }),
 		...updates
 	]);
 }
@@ -306,7 +307,7 @@ export async function removeSubgraph(
 	const deletes = rowsToDelete.map((r) => deleteRow(tableId, r.row_id));
 
 	await Promise.all([
-		updateColumn(tableId, col.column_id, { options: { ...col.options, choices } }),
+		updateColumnOptions(tableId, col.column_id, { ...col.options, choices }),
 		...deletes
 	]);
 }

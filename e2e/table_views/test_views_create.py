@@ -25,7 +25,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import client_api, is_view_create, BASE, api
 
 
 _TS = int(time.time())
@@ -34,7 +34,7 @@ TABLE_ID = f"views-create-{_TS}"
 
 
 def get_views(token: str, table_id: str) -> list[dict]:
-    r = api("GET", f"/api/v1/tables/{table_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}", token)
     assert r.status_code == 200, f"GET /tables/{table_id}: {r.status_code} {r.text[:200]}"
     return r.json().get("views", [])
 
@@ -74,7 +74,7 @@ def click_add_view_type(page, vtype: str) -> None:
     type_btn = page.locator(f'[data-testid="view-type-{vtype}-btn"]')
     type_btn.wait_for(state="visible", timeout=3000)
     with page.expect_response(
-        lambda r: "/api/v1/tables/" in r.url and "/views" in r.url and r.request.method == "POST"
+        lambda r: is_view_create(r)
     ) as resp_info:
         type_btn.click()
     assert resp_info.value.ok, f"POST /views for type={vtype!r} returned {resp_info.value.status}"

@@ -26,7 +26,7 @@ class WorkspaceMember(SQLModel, table=True):
     'write' access has two rows (read + write), an owner has three
     (read + write + owner). Owner is materialized this way rather than
     encoded via hierarchy logic so every RLS check on this table (and
-    on tables/rows/table_views/workspaces) stays a flat equality
+    on tables/rows/workspaces) stays a flat equality
     lookup. Use `repository.workspace.WorkspaceRepository` helpers
     (which aggregate rows into a single level per member) rather than
     querying this model directly for member-facing responses.

@@ -12,7 +12,7 @@ from uuid import UUID
 import requests
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import client_api, BASE, api
 
 
 def _column_id(schema: dict, name: str) -> str:
@@ -47,7 +47,7 @@ def test_blob_cell_renders_and_downloads(authed_page, workspace, admin_token, sn
     assert response.status_code == 201, f"create blob column: {response.status_code} {response.text[:200]}"
     column_id = _column_id(response.json(), "Attachment")
 
-    response = api(
+    response = client_api(
         "POST",
         f"/api/v1/tables/{table_id}/views",
         admin_token,
@@ -142,7 +142,7 @@ def test_image_blob_opens_preview_then_downloads(authed_page, workspace, admin_t
     assert response.status_code == 201, f"create image column: {response.status_code} {response.text[:200]}"
     column_id = _column_id(response.json(), "Cover")
 
-    response = api(
+    response = client_api(
         "POST",
         f"/api/v1/tables/{table_id}/views",
         admin_token,
@@ -213,7 +213,7 @@ def test_text_blob_preview_keeps_download(authed_page, workspace, admin_token):
     assert response.status_code == 201, f"create text column: {response.status_code} {response.text[:200]}"
     column_id = _column_id(response.json(), "Notes")
 
-    response = api(
+    response = client_api(
         "POST",
         f"/api/v1/tables/{table_id}/views",
         admin_token,

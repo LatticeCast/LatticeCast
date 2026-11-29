@@ -98,9 +98,9 @@ class TestWorkspaceRepositoryGrant:
 # ── Raw SQL repositories ──────────────────────────────────────────────────────
 
 
-class TestTableRepositoryCreateFromTemplate:
+class TestTableRepositoryCreate:
     def test_returns_mapping_without_refresh(self):
-        """The PG template function returns a row, rather than an attached ORM object."""
+        """One INSERT ... RETURNING, then one add_column per column, in one commit."""
 
         async def _run_test():
             workspace_id = uuid4()
@@ -115,16 +115,16 @@ class TestTableRepositoryCreateFromTemplate:
                 "updated_at": now,
             }
             session = _make_session()
-            id_result = MagicMock()
-            id_result.scalar_one.return_value = 7
-            session.execute = AsyncMock(side_effect=[id_result, mapping_result])
+            session.execute = AsyncMock(side_effect=[mapping_result, MagicMock(), MagicMock()])
             repo = TableRepository(session)
-            table = await repo.create_from_template(workspace_id, "My-Table", "blank", created_by)
+            columns = [{"name": n, "type": "text", "options": {}} for n in ("a", "b")]
+            table = await repo.create(workspace_id, "My-Table", columns, created_by)
 
             assert table.workspace_id == workspace_id
             assert table.table_id == 7
             assert table.table_name == "my-table"
-            assert session.execute.await_count == 2
+            assert session.execute.await_count == 3
+            assert session.execute.await_args_list[0].args[1]["name"] == "my-table"
             session.commit.assert_called_once()
             session.refresh.assert_not_called()
 

@@ -29,7 +29,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import is_view_update, client_api, BASE, api
 
 ADMIN_USER = "lattice"
 # A blank table has no columns, so this test adds the one it resizes and
@@ -51,7 +51,7 @@ def snap(page, name: str, enabled: bool) -> None:
 
 
 def get_view_config(token: str, table_id: str, view_id: int) -> dict:
-    r = api("GET", f"/api/v1/tables/{table_id}/views/{view_id}", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views/{view_id}", token)
     assert r.status_code == 200, f"GET view {view_id}: {r.status_code} {r.text[:200]}"
     return r.json()
 
@@ -121,7 +121,7 @@ def test_col_resize(authed_page, workspace, admin_token, snapshot):
     print(f"[setup] column {COL_NAME!r} id={col_id}")
 
     # ── Setup: table view ────────────────────────────────────────────────────
-    r = api("POST", f"/api/v1/tables/{table_id}/views", token,
+    r = client_api("POST", f"/api/v1/tables/{table_id}/views", token,
             json={"name": VIEW_NAME, "type": "table"})
     assert r.status_code in (200, 201), f"create view: {r.status_code} {r.text[:200]}"
     view_schema = r.json()
@@ -155,8 +155,7 @@ def test_col_resize(authed_page, workspace, admin_token, snapshot):
     # ── Step 2: drag resize handle +100 px ───────────────────────────────
     expected_width = initial_width + DRAG_DELTA
     with page.expect_response(
-        lambda r: "/api/v1/tables/" in r.url and "/views/" in r.url
-                  and r.request.method == "PUT"
+        lambda r: is_view_update(r)
     ) as resp_info:
         drag_resize_handle(page, col_id, DRAG_DELTA)
 

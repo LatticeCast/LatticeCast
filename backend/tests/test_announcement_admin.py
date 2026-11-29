@@ -62,7 +62,7 @@ class TestAnnouncementAdminCreate:
             with (
                 patch("router.api.admin.announcements.datetime") as mock_datetime,
                 patch("router.api.admin.announcements.TableRepository", return_value=table_repo),
-                patch("router.api.admin.announcements.TableViewRepository", return_value=schema_repo),
+                patch("router.api.admin.announcements.TableSchemaRepository", return_value=schema_repo),
                 patch("router.api.admin.announcements.RowRepository", return_value=row_repo),
             ):
                 mock_datetime.now.return_value = datetime(2026, 8, 10, 22, 0, 0, tzinfo=UTC)
@@ -127,7 +127,7 @@ class TestAnnouncementAdminCreate:
 
             with (
                 patch("router.api.admin.announcements.TableRepository", return_value=table_repo),
-                patch("router.api.admin.announcements.TableViewRepository", return_value=schema_repo),
+                patch("router.api.admin.announcements.TableSchemaRepository", return_value=schema_repo),
                 patch("router.api.admin.announcements.RowRepository", return_value=row_repo),
             ):
                 with pytest.raises(HTTPException) as exc_info:
@@ -166,7 +166,7 @@ class TestAnnouncementAdminCreate:
 
             with (
                 patch("router.api.admin.announcements.TableRepository", return_value=table_repo),
-                patch("router.api.admin.announcements.TableViewRepository", return_value=schema_repo),
+                patch("router.api.admin.announcements.TableSchemaRepository", return_value=schema_repo),
                 patch("router.api.admin.announcements.RowRepository", return_value=row_repo),
             ):
                 with pytest.raises(HTTPException) as exc_info:

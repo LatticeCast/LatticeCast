@@ -6,7 +6,7 @@ import { resolveTableForPath } from '$lib/utils/table-route';
 import { fetchViews } from '$lib/backend/views';
 import { fetchRows, fetchTable } from '$lib/backend/tables';
 import { authStore } from '$lib/stores/auth.store';
-import type { ViewConfig, RowQueryResponse, Table } from '$lib/types/table';
+import type { ViewState, RowQueryResponse, Table } from '$lib/types/table';
 
 export const load: PageLoad = async ({ params, url }) => {
 	const urlViewRaw = url.searchParams.get('view');
@@ -18,12 +18,12 @@ export const load: PageLoad = async ({ params, url }) => {
 	const resolvedWsId = resolved?.workspace_id ?? null;
 	const cached = get(tables).find((table) => table.table_id === tableParam);
 
-	let viewsP: Promise<ViewConfig[]> | null = null;
+	let viewsP: Promise<ViewState> | null = null;
 	let rowsP: Promise<RowQueryResponse> | null = null;
 	let tableP: Promise<Table> | null = null;
 
 	if (hasSession && resolved) {
-		viewsP = fetchViews(tableParam);
+		viewsP = fetchViews(tableParam, resolved.workspace_id);
 		rowsP = fetchRows(tableParam);
 		if (!cached) {
 			tableP = fetchTable(tableParam, resolvedWsId ?? undefined);

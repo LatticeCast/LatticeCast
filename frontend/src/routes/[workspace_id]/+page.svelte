@@ -55,6 +55,7 @@
 	let showTemplateModal = $state(false);
 	let templateName = $state('');
 	let workflowName = $state('');
+	let crmName = $state('');
 	let templateWorkspaceId = $state('');
 	let creatingTemplate = $state(false);
 
@@ -263,10 +264,28 @@
 		}
 	}
 
+	async function handleCrmTemplate() {
+		const name = crmName.trim();
+		if (!name || !templateWorkspaceId) return;
+		creatingTemplate = true;
+		error = '';
+		try {
+			const table = await createFromTemplate('crm', name, templateWorkspaceId);
+			showTemplateModal = false;
+			crmName = '';
+			navigateToTable(table.workspace_id, table.table_id);
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Failed to create template';
+		} finally {
+			creatingTemplate = false;
+		}
+	}
+
 	function openTemplateModal(wsId: string) {
 		templateWorkspaceId = wsId;
 		templateName = '';
 		workflowName = '';
+		crmName = '';
 		showTemplateModal = true;
 	}
 </script>
@@ -644,6 +663,34 @@
 						data-testid="pm-template-submit"
 						onclick={handlePmTemplate}
 						disabled={creatingTemplate || !templateName.trim()}
+						class="rounded-xl {T.buttonGradient} px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+					>
+						{creatingTemplate ? '...' : 'Create'}
+					</button>
+				</div>
+			</div>
+
+			<!-- CRM Option -->
+			<div class="mb-5 rounded-2xl border-2 {T.badgeBorder} {T.badgeBg} p-4">
+				<div class="mb-1 flex items-center gap-2">
+					<span class="text-lg">🤝</span>
+					<span class="font-semibold {T.badgeText}">CRM</span>
+				</div>
+				<p class="mb-3 text-sm {T.badgeText}">
+					Deals with Stage, Value, Owner and close date, a Pipeline board and a Sales Dashboard.
+				</p>
+				<div class="flex gap-2">
+					<input
+						type="text"
+						bind:value={crmName}
+						data-testid="crm-template-name-input"
+						placeholder="CRM name..."
+						class="flex-1 rounded-xl border-2 {T.inputBorder} {T.inputBg} px-3 py-2 {T.body} {T.placeholder} {T.inputFocusBorder} focus:outline-none"
+					/>
+					<button
+						data-testid="crm-template-submit"
+						onclick={handleCrmTemplate}
+						disabled={creatingTemplate || !crmName.trim()}
 						class="rounded-xl {T.buttonGradient} px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
 					>
 						{creatingTemplate ? '...' : 'Create'}

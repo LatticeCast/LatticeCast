@@ -15,7 +15,7 @@ import time
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from e2e_base import BASE, api
+from e2e_base import client_api, BASE, api
 
 
 ADMIN_USER = "lattice"
@@ -35,7 +35,7 @@ V2B = "Tbl"       # table2 view B: table type
 
 def get_views_ordered(token: str, table_id: str) -> list[dict]:
     """GET /tables/{table_id}/views → ordered list of user views."""
-    r = api("GET", f"/api/v1/tables/{table_id}/views", token)
+    r = client_api("GET", f"/api/v1/tables/{table_id}/views", token)
     assert r.status_code == 200, f"GET views {table_id}: {r.status_code} {r.text[:200]}"
     return r.json()
 
@@ -130,11 +130,11 @@ def setup_api(token: str) -> str:
     T1, T2 = created
 
     for name, vtype in [(V1A, "kanban"), (V1B, "timeline")]:
-        r = api("POST", f"/api/v1/tables/{T1}/views", token, json={"name": name, "type": vtype})
+        r = client_api("POST", f"/api/v1/tables/{T1}/views", token, json={"name": name, "type": vtype})
         assert r.status_code == 201, f"create view {name!r} on {T1}: {r.status_code} {r.text[:200]}"
 
     for name, vtype in [(V2A, "kanban"), (V2B, "table")]:
-        r = api("POST", f"/api/v1/tables/{T2}/views", token, json={"name": name, "type": vtype})
+        r = client_api("POST", f"/api/v1/tables/{T2}/views", token, json={"name": name, "type": vtype})
         assert r.status_code == 201, f"create view {name!r} on {T2}: {r.status_code} {r.text[:200]}"
 
     print(f"[setup] T1={T1} views=[{V1A},{V1B}]  T2={T2} views=[{V2A},{V2B}]")

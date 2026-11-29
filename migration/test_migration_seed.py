@@ -3,7 +3,7 @@ test_migration_seed.py — Verify the V36 announcement seed after migrations.
 """
 
 _ANNOUNCEMENT_USER_ID = "36baf5e2-b9ae-4ef6-9657-3445a323128c"
-_ANNOUNCEMENT_WORKSPACE_ID = "f8bb8500-10f2-4e8c-b0a3-0d5c30778086"
+_ANNOUNCEMENT_WORKSPACE_ID = "00000000-0000-0000-0000-100000000001"
 
 
 def verify(psql_fn) -> list[str]:
@@ -60,8 +60,8 @@ def verify(psql_fn) -> list[str]:
         "  AND t.table_name = 'announcement';"
     ).strip()
     expected_columns = (
-        "Title:text,Description:text,Type:select,"
-        "updated_at:date,updated_by:text,created_at:date,created_by:text"
+        "Title:text,Description:text,Type:text,"
+        "updated_at:int,updated_by:text,created_at:int,created_by:text"
     )
     if columns != expected_columns:
         errors.append(
@@ -80,7 +80,7 @@ def verify(psql_fn) -> list[str]:
         "  AS column_data "
         "WHERE table_data.workspace_id = "
         f"'{_ANNOUNCEMENT_WORKSPACE_ID}'::uuid "
-        "  AND column_data ->> 'type' IN ('date', 'datetime') "
+        "  AND column_data -> 'options' ->> 'display' = 'date' "
         "  AND row_data.row_data ? (column_data ->> 'column_id') "
         "  AND jsonb_typeof(row_data.row_data -> (column_data ->> 'column_id')) "
         "      NOT IN ('number', 'null');"
@@ -91,21 +91,12 @@ def verify(psql_fn) -> list[str]:
             f"expected 0 got {temporal_cells!r}"
         )
 
-    # create_view() must create a regular table view, not rely only on the
-    # frontend's implicit view zero.
-    view = psql_fn(
-        "SELECT count(*) || '|' || COALESCE(max(config ->> 'name'), '') "
-        "|| '|' || COALESCE(max(config ->> 'type'), '') "
-        "FROM public.table_views "
-        "WHERE table_id = ("
-        "      SELECT table_id FROM public.tables"
-        f"      WHERE workspace_id = '{_ANNOUNCEMENT_WORKSPACE_ID}'::uuid"
-        "        AND table_name = 'announcement');"
+    # V88: nothing is left under the old workspace id.
+    leftover = psql_fn(
+        "SELECT (SELECT count(*) FROM public.workspaces WHERE workspace_id = 'f8bb8500-10f2-4e8c-b0a3-0d5c30778086') "
+        "+ (SELECT count(*) FROM public.tables WHERE workspace_id = 'f8bb8500-10f2-4e8c-b0a3-0d5c30778086');"
     ).strip()
-    if view != "1|announcement|table":
-        errors.append(
-            "WRONG ANNOUNCEMENT VIEW: "
-            f"expected '1|announcement|table' got {view!r}"
-        )
+    if leftover != "0":
+        errors.append(f"OLD ANNOUNCEMENT WORKSPACE ID still present: {leftover} row(s) (V88)")
 
     return errors

@@ -2,7 +2,7 @@
 E2E test: task-56 — CRM template structure (8 columns, 2 views).
 
 Verifies:
-  1. POST /api/v1/tables/template/crm -> 8 columns with correct names+types
+  1. Template gallery (crm) → 8 columns with correct names+types
   2. Response includes 2 views: Pipeline (kanban) + Sales Dashboard (dashboard)
   3. Pipeline config: group_by=Stage, card_fields=[Title, Value, Owner]
   4. Sales Dashboard config: type=dashboard, 5 layout blocks, 5 block defs
@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from e2e_base import BASE, api, reading_of
+from e2e_base import create_from_gallery, BASE, api, reading_of
 
 CRM_COLUMNS = [
     ("Title", "text"),
@@ -35,24 +35,14 @@ STAGE_CHOICES = ["lead", "qualified", "proposal", "won", "lost"]
 
 
 @pytest.fixture()
-def crm_table(admin_token, workspace):
+def crm_table(authed_page, admin_token, workspace):
     ws_id, ws_name = workspace
     suffix = int(time.time()) % 100000
-    table_name = f"crm-tpl-{suffix}"
+    table_id = f"crm-tpl-{suffix}"
 
-    print("[1] POST /api/v1/tables/template/crm")
-    r = api(
-        "POST",
-        "/api/v1/tables/template/crm",
-        admin_token,
-        json={"table_name": table_name, "workspace_id": ws_id},
-    )
-    assert r.status_code in (200, 201), (
-        f"create CRM template: {r.status_code} {r.text[:300]}"
-    )
-    table_id = str(r.json()["table_id"])
-
-    data = r.json()
+    print("[1] create from the template gallery")
+    data = create_from_gallery(authed_page, admin_token, ws_name, "crm", table_id)
+    table_id = str(data["table_id"])
     yield ws_id, ws_name, table_id, data
 
 
