@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.95.1 — 2026-11-29
+
+- The PM and CRM templates have one `Description` column, a text blob in second place, instead of a
+  `Doc` blob plus a separate `Description` text column. Tables already created keep their columns.
+- Skills: how to build on LatticeCast; `pm_create_ticket` writes dates as epoch-ms.
+
 ## 0.95.0 — 2026-11-29
 
 **Breaking: export views before upgrading** with `scripts/export_views.sh`; V86 drops

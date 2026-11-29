@@ -33,14 +33,14 @@ function select(name: string, choices: [string, string][]): SeedColumn {
 	};
 }
 
-const doc: SeedColumn = { name: 'Doc', type: 'blob', options: { kind: 'text' } };
+const description: SeedColumn = { name: 'Description', type: 'blob', options: { kind: 'text' } };
 const text = (name: string): SeedColumn => ({ name, type: 'text' });
 const date = (name: string): SeedColumn => ({ name, type: 'int', options: { display: 'date' } });
 
 const pm: Template = {
 	columns: [
 		text('Title'),
-		doc,
+		description,
 		select('Type', [
 			['epic', '#a78bfa'],
 			['story', '#60a5fa'],
@@ -67,7 +67,6 @@ const pm: Template = {
 		date('Due Date'),
 		{ name: 'Estimate', type: 'int' },
 		{ name: 'Tags', type: 'strings' },
-		text('Description'),
 		text('Parent')
 	],
 	views: (columnId) => [
@@ -109,7 +108,7 @@ function barChart(title: string, lql: string, y: string) {
 const crm: Template = {
 	columns: [
 		text('Title'),
-		doc,
+		description,
 		select('Stage', [
 			['lead', '#9ca3af'],
 			['qualified', '#60a5fa'],
@@ -120,8 +119,7 @@ const crm: Template = {
 		{ name: 'Value', type: 'double' },
 		text('Owner'),
 		date('Close Date'),
-		{ name: 'Tags', type: 'strings' },
-		text('Description')
+		{ name: 'Tags', type: 'strings' }
 	],
 	views: (columnId, tableName) => {
 		const from = `table(${JSON.stringify(tableName)})`;

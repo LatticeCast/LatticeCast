@@ -22,7 +22,7 @@ from e2e_base import create_from_gallery, BASE, api, reading_of
 
 PM_COLUMNS = [
     ("Title", "text"),
-    ("Doc", "blob"),
+    ("Description", "blob"),
     ("Type", "select"),
     ("Status", "select"),
     ("Priority", "select"),
@@ -31,7 +31,6 @@ PM_COLUMNS = [
     ("Due Date", "date"),
     ("Estimate", "int"),
     ("Tags", "tags"),
-    ("Description", "text"),
     ("Parent", "text"),
 ]
 
@@ -72,7 +71,8 @@ def test_pm_template_structure(authed_page, workspace, admin_token, snapshot):
             f"column '{name}': expected type '{expected_type}', got '{actual_type}'"
         )
 
-    assert col_map["Doc"].get("options", {}).get("kind") == "text"
+    assert col_map["Description"].get("options", {}).get("kind") == "text"
+    assert [c["name"] for c in columns] == expected_names, "column order"
 
     # Verify select column choices
     type_opts = col_map["Type"].get("options", {})

@@ -22,13 +22,12 @@ from e2e_base import create_from_gallery, BASE, api, reading_of
 
 CRM_COLUMNS = [
     ("Title", "text"),
-    ("Doc", "blob"),
+    ("Description", "blob"),
     ("Stage", "select"),
     ("Value", "double"),
     ("Owner", "text"),
     ("Close Date", "date"),
     ("Tags", "tags"),
-    ("Description", "text"),
 ]
 
 STAGE_CHOICES = ["lead", "qualified", "proposal", "won", "lost"]
@@ -70,7 +69,8 @@ def test_crm_template_columns(crm_table, admin_token):
             f"column '{name}': expected type '{expected_type}', got '{actual_type}'"
         )
 
-    assert col_map["Doc"].get("options", {}).get("kind") == "text"
+    assert col_map["Description"].get("options", {}).get("kind") == "text"
+    assert [c["name"] for c in columns] == expected_names, "column order"
 
     stage_opts = col_map["Stage"].get("options", {})
     stage_values = [ch["value"] for ch in stage_opts.get("choices", [])]
