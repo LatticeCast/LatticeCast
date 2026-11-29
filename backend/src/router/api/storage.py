@@ -54,6 +54,21 @@ def get_full_path(user: User, path: str) -> str:
     return f"{prefix}/{path}" if path else prefix
 
 
+async def list_objects(s3, bucket: str, prefix: str, max_keys: int | None) -> tuple[list[dict], bool]:
+    """Objects under `prefix` and whether more remain. All of them when `max_keys` is None."""
+    objects: list[dict] = []
+    token: dict[str, str] = {}
+    while True:
+        # S3 hands out at most 1000 keys per call.
+        size = 1000 if max_keys is None else min(1000, max_keys - len(objects))
+        response = await s3.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=size, **token)
+        objects += response.get("Contents", [])
+        truncated = response.get("IsTruncated", False)
+        if not truncated or (max_keys is not None and len(objects) >= max_keys):
+            return objects, truncated
+        token = {"ContinuationToken": response["NextContinuationToken"]}
+
+
 # --------------------------------------------------
 # SCHEMAS
 # --------------------------------------------------
@@ -97,7 +112,7 @@ class DeleteResponse(BaseModel):
 async def list_files(
     user: User = Depends(get_current_user),
     prefix: str = Query(default="", description="Directory prefix to list"),
-    max_keys: int = Query(default=1000, ge=1, le=10000, description="Maximum files to return"),
+    max_keys: int | None = Query(default=None, ge=1, description="Maximum files; omit to return all"),
 ):
     """
     List files in storage.
@@ -117,16 +132,14 @@ async def list_files(
 
     try:
         async with s3_client() as s3:
-            response = await s3.list_objects_v2(
-                Bucket=bucket,
-                Prefix=full_prefix if full_prefix != "/" else "",
-                MaxKeys=max_keys,
+            objects, truncated = await list_objects(
+                s3, bucket, full_prefix if full_prefix != "/" else "", max_keys
             )
 
         files = []
         user_prefix = get_user_prefix(user) if user.role != "admin" else ""
 
-        for obj in response.get("Contents", []):
+        for obj in objects:
             key = obj["Key"]
             # For non-admin users, strip the UUID prefix from displayed key
             display_key = key
@@ -144,7 +157,7 @@ async def list_files(
         return FileListResponse(
             files=files,
             prefix=prefix,
-            truncated=response.get("IsTruncated", False),
+            truncated=truncated,
         )
 
     except ClientError as e:

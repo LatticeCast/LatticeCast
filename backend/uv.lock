@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -717,7 +717,7 @@ wheels = [
 
 [[package]]
 name = "lattice-cast-backend"
-version = "0.95.1"
+version = "0.96.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aioboto3" },
@@ -749,7 +749,7 @@ requires-dist = [
     { name = "asyncpg" },
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "lattice-ql", git = "https://github.com/latticeCast/LatticeQL?rev=0.6.6" },
+    { name = "lattice-ql", git = "https://github.com/latticeCast/LatticeQL?rev=0.7.0" },
     { name = "prometheus-client" },
     { name = "pwdlib", extras = ["bcrypt"] },
     { name = "pydantic", extras = ["email"] },
@@ -767,8 +767,8 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "lattice-ql"
-version = "0.6.6"
-source = { git = "https://github.com/latticeCast/LatticeQL?rev=0.6.6#f8523df671917ce75fdd6fcbe4dcc2a28f5aad72" }
+version = "0.7.0"
+source = { git = "https://github.com/latticeCast/LatticeQL?rev=0.7.0#8153e8872289bbabbed3093aad0f9828fa15c8a6" }
 
 [[package]]
 name = "multidict"

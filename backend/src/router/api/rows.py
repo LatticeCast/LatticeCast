@@ -65,8 +65,8 @@ def _parse_row_query_ids(raw: str, kind: str) -> list[int] | list[UUID]:
         values = json.loads(raw)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"{kind} must be a JSON array") from exc
-    if not isinstance(values, list) or not 1 <= len(values) <= 100:
-        raise HTTPException(status_code=422, detail=f"{kind} must contain 1 to 100 IDs")
+    if not isinstance(values, list) or not values:
+        raise HTTPException(status_code=422, detail=f"{kind} must be a non-empty JSON array")
 
     if kind == "table_ids":
         if any(type(value) is not int or not 1 <= value <= 2**63 - 1 for value in values):
@@ -87,17 +87,17 @@ def _parse_row_query_ids(raw: str, kind: str) -> list[int] | list[UUID]:
 @router.get(
     "/rows",
     response_model=RowQueryResponse,
-    summary="Query rows across tables or workspaces",
+    summary="Query rows from tables, workspaces, or everything readable",
     response_description="RLS-visible rows with optional pagination metadata.",
 )
 async def query_rows(
     table_ids: str | None = Query(
         default=None,
-        description="JSON array of 1-100 positive table IDs, e.g. [12,13]. Supply this or workspace_ids, never both.",
+        description="JSON array of positive table IDs, e.g. [12,13]. Not together with workspace_ids.",
     ),
     workspace_ids: str | None = Query(
         default=None,
-        description='JSON array of 1-100 workspace UUID strings, e.g. ["uuid-1","uuid-2"]. Supply this or table_ids.',
+        description='JSON array of workspace UUID strings, e.g. ["uuid-1","uuid-2"]. Not together with table_ids.',
     ),
     page: int | None = Query(
         default=None,
@@ -105,7 +105,7 @@ async def query_rows(
         description="1-based page number. Requires page_size; defaults to 1 when page_size is supplied.",
     ),
     page_size: int | None = Query(
-        default=None, ge=1, le=200, description="Rows per page (1-200). Omit to return every matching row."
+        default=None, ge=1, description="Rows per page. Omit to return every matching row."
     ),
     sort_by: Literal["row_id", "table_id", "created_at", "updated_at"] = Query(
         default="row_id", description="System column for ordering. Ties are resolved by table_id and row_id."
@@ -121,7 +121,7 @@ async def query_rows(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_rls_session),
 ):
-    """Query rows from exactly one source type.
+    """Query rows from tables or workspaces; with neither, every readable row.
 
     IDs that are missing or hidden by RLS contribute no rows. The default order
     is row_id DESC, table_id DESC; row IDs are local to each table. Without
@@ -129,8 +129,8 @@ async def query_rows(
     are null. With page_size, has_more reports whether a next page exists.
     total and total_pages are null unless include_total=true.
     """
-    if (table_ids is None) == (workspace_ids is None):
-        raise HTTPException(status_code=422, detail="Provide exactly one of table_ids or workspace_ids")
+    if table_ids is not None and workspace_ids is not None:
+        raise HTTPException(status_code=422, detail="Provide table_ids or workspace_ids, not both")
     if page is not None and page_size is None:
         raise HTTPException(status_code=422, detail="page requires page_size")
 
@@ -190,7 +190,7 @@ async def create_row(
 async def list_rows(
     table_id: int,
     offset: int = 0,
-    limit: int = 100,
+    limit: int | None = None,
     sort: str = "desc",
     filter_json: str | None = None,
     user: User = Depends(get_current_user),

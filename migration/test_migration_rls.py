@@ -309,6 +309,19 @@ def verify(psql_fn) -> list[str]:
                 f"V74 QUERY: {source_name} did not preserve RLS/all-rows contract"
             )
 
+    # V89: no source means everything the caller may read, and nothing else.
+    # A failure is recorded, not raised, so the remaining probes still run.
+    try:
+        everything = json.loads(
+            _as_app(psql_fn, _USER_A, "SELECT public.query_rows(p_include_total => TRUE);")
+        )
+    except Exception as exc:
+        errors.append(f"V89 QUERY: a query without a source failed: {exc}")
+    else:
+        found = {item["table_id"] for item in everything["items"]}
+        if int(tbl_a) not in found or int(tbl_b) in found:
+            errors.append("V89 QUERY: a query without a source did not follow RLS")
+
     first = query_rows_as_a(
         table_source,
         ", p_page_size => 1, p_include_total => TRUE",

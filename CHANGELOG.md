@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.96.0 — 2026-11-29
+
+- Pins LatticeQL 0.7.0: `table()` queries every table of the workspace and
+  `table((t)->{...})` those the condition accepts, in one query.
+- **Breaking:** an LQL row query returns the whole row (`table_id`, `row_id`, `row_data`,
+  `created_by`, `updated_by`, `created_at`, `updated_at`), also on the public announcement query.
+
+- A limit applies only when the caller sets one. `GET /tables/{id}/rows` and `GET /admin/users` no
+  longer stop at 100, and the file listings no longer stop at 1000.
+- `GET /rows` with neither `table_ids` nor `workspace_ids` returns every row the caller may read,
+  and the id lists are no longer capped at 100 (V89).
+
 ## 0.95.1 — 2026-11-29
 
 - The PM and CRM templates have one `Description` column, a text blob in second place, instead of a

@@ -56,6 +56,18 @@ The server stores `display` and `note` and never interprets them. Blob cells are
 
 A column's type changes only when every stored value already fits it.
 
+## Querying rows
+
+`GET /api/v1/rows` takes `table_ids` or `workspace_ids` (JSON arrays), or neither for every row you may read. `POST /api/v1/workspaces/{id}/lql` runs LatticeQL over one table or several:
+
+```
+table("tasks")                                     # one table
+table()                                            # every table of the workspace
+table((t)->{"status" in t.columns}) | filter((r)->{r.status == "todo"})
+```
+
+A row query returns whole rows; `table_id` tells the tables apart. A limit or page size applies only when you give one.
+
 Upgrading is not finished until columns created before 0.94.0 are converted with `migration/convert_column_type.py`: until then LatticeQL omits them, and an old checkbox column shows as unchecked.
 
 ## Tech Stack

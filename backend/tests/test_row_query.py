@@ -66,15 +66,29 @@ class TestMultiSourceRows(unittest.TestCase):
         self.assertTrue(query.await_args.kwargs["include_total"])
         self.assertFalse(query.await_args.kwargs["desc"])
 
+    def test_no_source_queries_everything(self):
+        with patch.object(RowRepository, "query_rows", new_callable=AsyncMock) as query:
+            query.return_value = EMPTY_RESULT
+            response = self.client.get("/api/v1/rows")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(query.await_args.kwargs["table_ids"])
+        self.assertIsNone(query.await_args.kwargs["workspace_ids"])
+
+    def test_id_lists_are_not_capped(self):
+        with patch.object(RowRepository, "query_rows", new_callable=AsyncMock) as query:
+            query.return_value = EMPTY_RESULT
+            response = self.client.get("/api/v1/rows", params={"table_ids": json.dumps(list(range(1, 152)))})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(query.await_args.kwargs["table_ids"]), 151)
+
     def test_bad_sources_and_query_arguments_return_422(self):
         bad_params = [
-            {},
             {"table_ids": "[1]", "workspace_ids": json.dumps([str(WORKSPACE_ID)])},
             {"table_ids": "[]"},
             {"table_ids": "[true]"},
             {"table_ids": "[0]"},
             {"table_ids": "[1]", "page": "2"},
-            {"table_ids": "[1]", "page_size": "201"},
+            {"table_ids": "[1]", "page_size": "0"},
             {"table_ids": "[1]", "sort_by": "row_data"},
             {"table_ids": "[1]", "filter_json": "[]"},
             {"workspace_ids": '["invalid"]'},

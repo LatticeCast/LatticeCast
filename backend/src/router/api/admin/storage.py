@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from config.settings import settings
 from config.storage import s3_client
-from router.api.storage import FileInfo, FileListResponse, normalize_path
+from router.api.storage import FileInfo, FileListResponse, list_objects, normalize_path
 
 router = APIRouter(prefix="/storage", tags=["admin-storage"])
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/storage", tags=["admin-storage"])
 @router.get("/files", response_model=FileListResponse)
 async def admin_list_all_files(
     prefix: str = Query(default="", description="Directory prefix to list"),
-    max_keys: int = Query(default=1000, ge=1, le=10000, description="Maximum files to return"),
+    max_keys: int | None = Query(default=None, ge=1, description="Maximum files; omit to return all"),
 ):
     """
     Admin: List all files in storage with full paths.
@@ -27,10 +27,8 @@ async def admin_list_all_files(
             list_prefix += "/"
 
         async with s3_client() as s3:
-            response = await s3.list_objects_v2(
-                Bucket=bucket,
-                Prefix=list_prefix if list_prefix != "/" else "",
-                MaxKeys=max_keys,
+            objects, truncated = await list_objects(
+                s3, bucket, list_prefix if list_prefix != "/" else "", max_keys
             )
 
         files = [
@@ -39,13 +37,13 @@ async def admin_list_all_files(
                 size=obj["Size"],
                 last_modified=obj["LastModified"].isoformat(),
             )
-            for obj in response.get("Contents", [])
+            for obj in objects
         ]
 
         return FileListResponse(
             files=files,
             prefix=prefix,
-            truncated=response.get("IsTruncated", False),
+            truncated=truncated,
         )
 
     except ClientError as e:

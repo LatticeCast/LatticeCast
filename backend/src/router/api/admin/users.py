@@ -58,7 +58,7 @@ class UserListResponse(BaseModel):
     users: list[UserResponse]
     total: int = Field(..., description="Total number of users")
     offset: int
-    limit: int
+    limit: int | None = Field(..., description="The limit asked for, or null when all users are returned")
 
 
 async def _build_response(user: User, session: AsyncSession) -> UserResponse:
@@ -113,7 +113,7 @@ async def create_user(
 @router.get("", response_model=UserListResponse)
 async def list_users(
     offset: int = Query(default=0, ge=0, description="Number of records to skip"),
-    limit: int = Query(default=100, ge=1, le=1000, description="Maximum number of records to return"),
+    limit: int | None = Query(default=None, ge=1, description="Maximum records; omit to return all"),
     login_session: AsyncSession = Depends(get_login_session),
 ) -> UserListResponse:
     count_result = await login_session.execute(select(func.count()).select_from(User))

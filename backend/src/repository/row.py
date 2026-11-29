@@ -97,7 +97,9 @@ class RowRepository:
             raise HTTPException(status_code=403, detail="Row write permission required")
         return row
 
-    async def list_by_table(self, table_id: int, offset: int = 0, limit: int = 100, sort: str = "desc") -> list[Row]:
+    async def list_by_table(
+        self, table_id: int, offset: int = 0, limit: int | None = None, sort: str = "desc"
+    ) -> list[Row]:
         order = Row.row_id.desc() if sort == "desc" else Row.row_id.asc()
         statement = select(Row).where(Row.table_id == table_id).order_by(order).offset(offset).limit(limit)
         result = await self.session.execute(statement)
@@ -253,7 +255,7 @@ class RowRepository:
         await self.session.commit()
 
     async def filter_by_jsonb(
-        self, table_id: int, contains: dict[str, Any], offset: int = 0, limit: int = 100
+        self, table_id: int, contains: dict[str, Any], offset: int = 0, limit: int | None = None
     ) -> list[Row]:
         """Filter rows where row_data @> contains (JSONB containment query using GIN index)."""
         statement = (
