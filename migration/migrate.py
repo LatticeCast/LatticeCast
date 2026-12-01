@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 
 import psycopg2
+import test_column_lock
 import test_convert_column_type
 import test_migration_rls
 import test_migration_schema
@@ -521,6 +522,13 @@ def step_test() -> bool:
         all_errors.extend(errors)
         if not errors:
             print("  ✓ retype lock passed")
+
+        errors = test_column_lock.verify(psql_query, test_dsn)
+        for err in errors:
+            print(f"  ✗ column lock: {err}")
+        all_errors.extend(errors)
+        if not errors:
+            print("  ✓ column lock passed")
 
         if all_errors:
             print(f"  ✗ {len(all_errors)} error(s)")

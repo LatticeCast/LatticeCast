@@ -45,8 +45,8 @@
 		<div class="w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl">
 			<h2 class="mb-2 text-xl font-bold text-gray-800">Import Template</h2>
 			<p class="mb-6 text-sm text-gray-500">
-				Select a <code class="rounded bg-gray-100 px-1 py-0.5 text-xs">template.json</code> file to restore
-				column layout, types, and options. Existing rows will not be modified.
+				Select a <code class="rounded bg-gray-100 px-1 py-0.5 text-xs">template.json</code> file to add
+				its columns and restore types, options, and order. Columns not in the file are kept.
 			</p>
 			{#if error}
 				<div class="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>

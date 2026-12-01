@@ -14,6 +14,7 @@
 		getBlobCellMetadata,
 		getColumnTypeLabel,
 		applyEditToRowData,
+		toEditValue,
 		toggleCheckboxInRowData,
 		removeTagFromRowData,
 		addTagToRowData
@@ -41,6 +42,8 @@
 	let editField = $state<string | null>(null);
 	let editError = $state('');
 	let editVal = $state('');
+	// What the editor opened with; only a change from it is saved.
+	let openedVal = '';
 	let tagsPopup = $state<string | null>(null);
 	let imagePreview = $state<{ url: string; filename: string; column: Column } | null>(null);
 
@@ -52,14 +55,16 @@
 
 	function startEdit(col: Column) {
 		editField = col.column_id;
-		const val = currentRow.row_data[col.column_id];
-		editVal = val === null || val === undefined ? '' : String(val);
+		editVal = toEditValue(currentRow.row_data[col.column_id], col);
+		openedVal = editVal;
 	}
 
 	async function commitEdit(col: Column) {
 		if (editField !== col.column_id) return;
 		editField = null;
 		editError = '';
+		// A bound number input hands back a number, or null once cleared.
+		if (String(editVal ?? '') === openedVal) return;
 		let newData: Record<string, unknown>;
 		try {
 			newData = applyEditToRowData(currentRow.row_data, col.column_id, editVal, col);

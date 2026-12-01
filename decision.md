@@ -168,3 +168,16 @@ queried, and an index nobody uses still taxes every write of every table.
   (`drop_orphan_row_indexes`): `DROP INDEX` locks the shared `rows` table.
 - Open: no query is shown to use a per-column index, and `CREATE`/`DROP INDEX`
   runs inside the request, not `CONCURRENTLY`, blocking writes to `rows`.
+
+## Template import is not atomic
+
+The frontend and backend are decoupled: the client owns template import and
+applies it through the existing column and table configuration APIs. Each API
+request commits independently, so an import is not a single transaction.
+
+- **Why:** keeping template behavior in the client preserves the boundary
+  between the generic table backend and client-owned templates.
+- **Consequence:** if an import fails partway through, earlier successful
+  changes remain. Partial application is expected; do not treat the lack of an
+  atomic import as a bug or add a template-specific backend transaction to
+  change it without a product decision.

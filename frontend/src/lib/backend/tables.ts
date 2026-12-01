@@ -11,6 +11,7 @@ import { rows } from '$lib/stores/table_rows.store';
 import { tables, currentTableId } from '$lib/stores/table_schemas.store';
 import { addView, forgetTable, writeViewOrders } from './view_store';
 import { columnIdByName, TEMPLATES, type TemplateKind } from '$lib/templates';
+import { columnNameKey, type ColumnTemplate } from '$lib/utils/column-template';
 import type {
 	Table,
 	TableSchema,
@@ -122,6 +123,58 @@ export async function patchTableConfig(
 	});
 	applySchema(schema, tableId);
 	return schema;
+}
+
+/**
+ * Save a column order. The server refuses a list that does not name every
+ * column, which means this client's copy is stale: read the table again.
+ */
+export async function reorderColumns(tableId: number, columnIds: string[]): Promise<void> {
+	try {
+		await patchTableConfig(tableId, { col_order: columnIds });
+	} catch (e) {
+		await fetchTable(tableId);
+		throw e;
+	}
+}
+
+/**
+ * Apply an exported column list to a table. Columns are matched by name the way
+ * the server compares names, so their ids and cells stay. Missing ones are
+ * added; nothing is ever deleted.
+ */
+export async function importColumnTemplate(
+	tableId: number,
+	template: ColumnTemplate[]
+): Promise<void> {
+	const { columns: existing } = await fetchTable(tableId);
+	const byName = new Map(existing.map((c) => [columnNameKey(c.name), c]));
+	// Type changes first: they are what the server can refuse over stored values.
+	for (const wanted of template) {
+		const found = byName.get(columnNameKey(wanted.name));
+		if (found && found.type !== wanted.type) {
+			await updateColumn(tableId, found.column_id, { type: wanted.type });
+		}
+	}
+	const options: Record<string, { options: ColumnOptions }> = {};
+	const order: string[] = [];
+	for (const wanted of template) {
+		const found = byName.get(columnNameKey(wanted.name));
+		if (found) {
+			options[found.column_id] = { options: wanted.options };
+			order.push(found.column_id);
+		} else {
+			const schema = await createColumn(tableId, wanted);
+			const added = schema.columns.find(
+				(c) => columnNameKey(c.name) === columnNameKey(wanted.name)
+			);
+			if (added) order.push(added.column_id);
+		}
+	}
+	const { columns: current } = await fetchTable(tableId);
+	const rest = current.map((c) => c.column_id).filter((id) => !order.includes(id));
+	await patchTableConfig(tableId, { col_order: [...order, ...rest], columns: options });
+	await fetchTable(tableId);
 }
 
 export async function updateColumnOptions(

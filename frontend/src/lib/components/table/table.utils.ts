@@ -10,6 +10,7 @@ import type {
 import {
 	formatTemporal,
 	fromInput,
+	toInput,
 	temporalGroupKey,
 	toEpochMs,
 	type TemporalType
@@ -276,6 +277,14 @@ export function parseEditValue(editVal: string, column: Pick<Column, 'type' | 'o
 	if (isTemporalType(colType)) return fromInput(editVal, colType, currentZone());
 	if (editVal === '') return null;
 	return editVal;
+}
+
+/** The text an editor opens with: what its input element accepts for this cell. */
+export function toEditValue(value: unknown, column: Pick<Column, 'type' | 'options'>): string {
+	if (value === null || value === undefined) return '';
+	const colType = readAs(column);
+	if (isTemporalType(colType)) return toInput(value, colType, currentZone());
+	return String(value);
 }
 
 /** Return new row_data with the edit applied (parsed by column type). */

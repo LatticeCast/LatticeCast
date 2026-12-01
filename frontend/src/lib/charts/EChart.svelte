@@ -2,6 +2,7 @@
 	import * as echarts from 'echarts';
 	import { onMount } from 'svelte';
 	import { isDark } from '$lib/UI/theme.svelte';
+	import { sanitizeOption } from './sanitize';
 
 	let { option }: { option: Record<string, unknown> } = $props();
 
@@ -10,7 +11,7 @@
 
 	onMount(() => {
 		chart = echarts.init(container, isDark.value ? 'dark' : undefined);
-		chart.setOption(option);
+		chart.setOption(sanitizeOption(option) as echarts.EChartsOption);
 		const ro = new ResizeObserver(() => chart.resize());
 		ro.observe(container);
 		return () => {
@@ -20,7 +21,8 @@
 	});
 
 	$effect(() => {
-		if (chart) chart.setOption(option, true);
+		const clean = sanitizeOption(option) as echarts.EChartsOption;
+		if (chart) chart.setOption(clean, true);
 	});
 </script>
 

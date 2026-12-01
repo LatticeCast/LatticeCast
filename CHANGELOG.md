@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.96.1 — 2026-12-01
+
+- **Breaking:** `col_order` in `PATCH /tables/{id}/config` must list every column exactly once;
+  anything else is a 422. A partial list used to delete the columns it left out (V90).
+- Reordering and deleting columns lock the table first, so a concurrent column write is no longer
+  undone (V90).
+- Import Template adds and updates columns by name and no longer deletes any. The file is checked
+  before anything is written; the import itself is not atomic.
+- Opening a date editor and leaving it unchanged no longer moves or clears the stored value.
+- A stored chart option can no longer run script in another member's browser. Tooltips are drawn as
+  plain text, and chart links and the data view are ignored.
+- Dates and columns already lost are not restored.
+
 ## 0.96.0 — 2026-11-29
 
 - Pins LatticeQL 0.7.0: `table()` queries every table of the workspace and

@@ -19,7 +19,8 @@ import {
 	fetchAllRows,
 	queryAllRows,
 	fetchTable,
-	patchTableConfig,
+	importColumnTemplate,
+	reorderColumns,
 	updateColumnOptions
 } from '$lib/backend/tables';
 import { createView, updateView, deleteView, updateViewSettings } from '$lib/backend/views';
@@ -42,6 +43,7 @@ import {
 	parseCSV,
 	parseWidths,
 	applyEditToRowData,
+	toEditValue,
 	parseEditValue,
 	toggleCheckboxInRowData,
 	CHECKED,
@@ -57,6 +59,7 @@ import {
 	triggerDownload
 } from '$lib/components/table/table.utils';
 import { toEpochMs } from '$lib/utils/temporal';
+import { parseColumnTemplate } from '$lib/utils/column-template';
 import type {
 	Column,
 	ColumnChoice,
@@ -288,6 +291,7 @@ class TablePageStore {
 
 	private _cancellingEdit = false;
 	private _editSession = 0;
+	private _openedValue = '';
 	private _editWriteQueue: Promise<void> = Promise.resolve();
 	private _savedEdit: {
 		key: string;
@@ -301,7 +305,8 @@ class TablePageStore {
 		this._editSession++;
 		this._savedEdit = null;
 		this.editingCell = { rowId, colId: col.column_id };
-		this.editValue = currentVal === null || currentVal === undefined ? '' : String(currentVal);
+		this.editValue = toEditValue(currentVal, col);
+		this._openedValue = this.editValue;
 	}
 
 	/** Escape: discard the in-progress edit instead of committing it on the
@@ -345,6 +350,9 @@ class TablePageStore {
 		if (this._savedEdit?.key === key && this._savedEdit.value === value) {
 			return this._savedEdit.promise;
 		}
+		// Closing an untouched editor writes nothing. Once a write was sent, going
+		// back to the opening value is a change like any other.
+		if (!this._savedEdit && value === this._openedValue) return true;
 		error.set(null);
 		let newData: Record<string, unknown>;
 		try {
@@ -687,12 +695,11 @@ class TablePageStore {
 				: null;
 		}
 		if (view || viewId !== IMPLICIT_TABLE_VIEW.view_id) return null;
-		return (await this.enqueueConfigWrite(
-			() => patchTableConfig(tableId, { col_order: ordered }),
+		const saved = await this.enqueueConfigWrite(
+			() => reorderColumns(tableId, ordered),
 			'Failed to save column order'
-		))
-			? 'table'
-			: null;
+		);
+		return saved ? 'table' : null;
 	}
 
 	handleViewChange(view: ViewConfig) {
@@ -762,21 +769,7 @@ class TablePageStore {
 	async handleImportTemplate(file: File) {
 		const tableId = this.tableId;
 		const text = await file.text();
-		const template = JSON.parse(text) as Array<{
-			name: string;
-			type: string;
-			options?: ColumnOptions;
-		}>;
-		if (!Array.isArray(template)) throw new Error('Invalid template: expected an array');
-		await Promise.all([...get(columns)].map((col) => deleteColumnApi(tableId, col.column_id)));
-		for (const col of template) {
-			await createColumn(tableId, {
-				name: col.name,
-				type: col.type as ColumnType,
-				options: col.options ?? {}
-			});
-		}
-		await fetchTable(tableId);
+		await importColumnTemplate(tableId, parseColumnTemplate(text));
 		this.showImportTemplateModal = false;
 	}
 
